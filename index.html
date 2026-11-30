@@ -20898,6 +20898,9 @@ Respondé en español rioplatense ("vos"), en 2 a 3 oraciones cortas y contunden
           const targetDate = data.date || selectedDate || todayStr();
           const src = String(data.source || "Samsung Health");
           const isPedometer = /pod[oó]metro/i.test(src);
+          if (Boolean(data.deduplicated) || Number(data.steps) > 0) {
+            try { localStorage.setItem("michufit_steps_perm_ok", "1"); } catch (_) {}
+          }
           const dayBefore = ensureDayRecord(targetDate);
           const prevOverride = Number(dayBefore.manualStepsOverride) || 0;
 
@@ -21147,6 +21150,48 @@ Respondé en español rioplatense ("vos"), en 2 a 3 oraciones cortas y contunden
           console.warn("Error leyendo syncSteps de URL:", err);
         }
       }, 1800);
+
+      // Sincronización 100% automática y silenciosa de pasos al abrir la app y al volver a primer plano
+      let _lastSilentAutoStepsMs = 0;
+      function triggerSilentAutoStepsSync() {
+        try {
+          const hasNativeBridge = Boolean(window.MichuAndroidHealth && typeof window.MichuAndroidHealth.requestAndReadTodayHealth === "function");
+          if (!hasNativeBridge) return;
+          if (!currentUserInfo && !currentAuthToken) return;
+          const authOverlay = document.getElementById("authScreenOverlay");
+          if (authOverlay && authOverlay.style.display !== "none" && getComputedStyle(authOverlay).display !== "none") return;
+
+          const nowMs = Date.now();
+          if (nowMs - _lastSilentAutoStepsMs < 15000) return;
+
+          const todayKey = todayStr();
+          const permAlreadyOk = localStorage.getItem("michufit_steps_perm_ok") === "1";
+          if (!permAlreadyOk) {
+            if (localStorage.getItem("michufit_auto_steps_prompt_day") === todayKey) return;
+            localStorage.setItem("michufit_auto_steps_prompt_day", todayKey);
+          }
+
+          _lastSilentAutoStepsMs = nowMs;
+          _manualSyncBtnRequested = false;
+          window.MichuAndroidHealth.requestAndReadTodayHealth(todayKey);
+        } catch (_) {}
+      }
+
+      // Disparar automáticamente al terminar de cargar el Diario (2.2s y reintento a los 5.5s por si tardó el 4G)
+      setTimeout(triggerSilentAutoStepsSync, 2200);
+      setTimeout(() => {
+        if (_lastSilentAutoStepsMs === 0) triggerSilentAutoStepsSync();
+      }, 5500);
+
+      // Y volver a sincronizar automáticamente cada vez que el usuario abre o vuelve a Michu Fit
+      document.addEventListener("visibilitychange", () => {
+        if (document.visibilityState === "visible") {
+          setTimeout(triggerSilentAutoStepsSync, 600);
+        }
+      });
+      window.addEventListener("focus", () => {
+        setTimeout(triggerSilentAutoStepsSync, 600);
+      });
     })();
 
     // =========================================================================
