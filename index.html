@@ -2725,7 +2725,7 @@
           🌓 Cambiar Tema (Claro / Oscuro)
         </button>
         <button type="button" class="btn btn-sm" id="btnOpenSettings" onclick="window.openModal && window.openModal('modalSettings')">
-          ⚙️ IA & Backup
+          📦 Backup de Datos
         </button>
         <button type="button" class="btn btn-sm" id="btnOpenMobileModal" onclick="window.openModal && window.openModal('modalMobileApp')">
           📱 Instalar en Celu / Descargar .APK
@@ -4610,29 +4610,21 @@
     </div>
   </div>
 
-  <!-- MODAL: CONFIGURACIÓN IA & BACKUP -->
+  <!-- MODAL: RESPALDO DE DATOS (BACKUP) -->
   <div class="custom-modal-overlay" id="modalSettings" role="dialog" aria-modal="true">
     <div class="modal-inner">
       <div class="card-header">
-        <div class="card-title">⚙️ Configuración de IA (Gemini) y Respaldo</div>
+        <div class="card-title">📦 Respaldo de Datos (Backup)</div>
         <button type="button" class="btn btn-sm" data-close-modal="modalSettings">✕</button>
       </div>
-      <div style="display:flex;flex-direction:column;gap:14px;">
-        <div class="field">
-          <label for="settingsGeminiKey">Clave personal de Gemini API (Opcional para escaneo de fotos en este dispositivo)</label>
-          <input type="password" id="settingsGeminiKey" placeholder="AIzaSy..." />
-          <small style="color:var(--text-muted);font-size:0.76rem;">
-            Se guarda únicamente en este dispositivo. Si la dejás vacía, la app usa el puente oficial en la nube de Michu Fit y el motor nutricional local.
-          </small>
-        </div>
-        <button type="button" class="btn btn-primary" id="btnSaveApiKey">🔑 Guardar clave en este dispositivo</button>
-
-        <hr style="border:none;border-top:1px solid var(--border);margin:6px 0;" />
-
+      <div style="display:flex;flex-direction:column;gap:12px;">
+        <p style="margin:0;color:var(--text-muted);font-size:0.82rem;line-height:1.45;">
+          Tus datos se guardan automáticamente en la nube. Si querés tener una copia extra en tu dispositivo o restaurar un respaldo anterior, podés hacerlo acá:
+        </p>
         <div>
-          <strong style="font-size:0.9rem;display:block;margin-bottom:6px;">📦 Exportar o Importar Progreso (JSON)</strong>
+          <strong style="font-size:0.9rem;display:block;margin-bottom:8px;">📦 Exportar o Importar Progreso (JSON)</strong>
           <div style="display:flex;gap:10px;flex-wrap:wrap;">
-            <button type="button" class="btn" id="btnExportJson">⬇️ Descargar Backup (.json)</button>
+            <button type="button" class="btn btn-primary" id="btnExportJson">⬇️ Descargar Backup (.json)</button>
             <label class="btn" style="cursor:pointer;">
               ⬆️ Importar Backup (.json)
               <input type="file" id="importJsonInput" accept=".json" style="display:none;" />
@@ -8112,10 +8104,8 @@
       document.getElementById("streakCount").textContent = computeStreak();
 
       const aiBadge = document.getElementById("aiEngineBadge");
-      if (hasGeminiKeyOnServer) {
-        aiBadge.textContent = "✨ Gemini 3.8 Flash Activo";
-      } else {
-        aiBadge.textContent = "⚡ Motor Nutricional Local Activo (Configurá Gemini API opcional)";
+      if (aiBadge) {
+        aiBadge.textContent = "✨ Escáner Nutricional IA de Michu Activo";
       }
 
       renderDailySummary();
@@ -15167,15 +15157,14 @@
       renderAiAnalysisResult(estimateFoodOffline(desc || "Plato casero equilibrado"));
     });
 
-    // Configuración de API Key y Backup
-    document.getElementById("btnOpenSettings").addEventListener("click", () => {
-      const inp = document.getElementById("settingsGeminiKey");
-      if (inp) inp.value = localStorage.getItem("michufit_gemini_key") || "";
+    // Backup de Datos
+    document.getElementById("btnOpenSettings")?.addEventListener("click", () => {
       openModal("modalSettings");
     });
 
-    document.getElementById("btnSaveApiKey").addEventListener("click", async () => {
-      const key = document.getElementById("settingsGeminiKey").value.trim();
+    document.getElementById("btnSaveApiKey")?.addEventListener("click", async () => {
+      const inpEl = document.getElementById("settingsGeminiKey");
+      const key = inpEl ? inpEl.value.trim() : "";
       try {
         if (key) localStorage.setItem("michufit_gemini_key", key);
         else localStorage.removeItem("michufit_gemini_key");
