@@ -2698,12 +2698,6 @@
         <button type="button" class="btn btn-sm btn-primary" onclick="window.openSuggestedMenuModal && window.openSuggestedMenuModal()" style="flex:0 0 auto;">
           🥗 Menú Sugerido y Hábitos
         </button>
-        <button type="button" class="btn btn-sm tab-btn" data-tab="tab-calculator" style="flex:0 0 auto;color:var(--text);">
-          ⚖️ Calculadora TDEE & Metas
-        </button>
-        <button type="button" class="btn btn-sm admin-reto21-only" onclick="window.openReto21Modal && window.openReto21Modal()" style="display:none;flex:0 0 auto;background:var(--accent-soft);border-color:rgba(14,159,119,0.28);color:var(--accent);font-weight:800;">
-          🔥 Reto 21 Días
-        </button>
         <div style="display:flex;flex-direction:column;gap:5px;padding:7px 4px;border-top:1px solid var(--border);border-bottom:1px solid var(--border);">
           <span style="font-size:0.73rem;font-weight:700;color:var(--text-muted);">🎭 Personalidad y Aparición de Michu:</span>
           <div class="mood-switch" role="group" aria-label="Personalidad de Michu" style="display:grid;grid-template-columns:1fr 1fr;width:100%;background:var(--bg-card);">
@@ -2718,9 +2712,6 @@
             🐾 Apariciones de Michu: ON
           </button>
         </div>
-        <button type="button" class="btn btn-sm" onclick="window.syncSamsungHealthSteps && window.syncSamsungHealthSteps()">
-          👟 Sincronizar Pasos
-        </button>
         <button type="button" class="btn btn-sm" id="btnToggleTheme">
           🌓 Cambiar Tema (Claro / Oscuro)
         </button>
@@ -3972,6 +3963,10 @@
             <span class="chip" id="accModalUserRoleBadge" style="font-weight:800;background:var(--purple-soft);color:var(--purple);">👑 Super-Admin</span>
           </div>
         </div>
+
+        <button type="button" class="btn btn-primary" onclick="window.closeModal && window.closeModal('modalAccount'); window.switchTab && window.switchTab('tab-calculator');" style="justify-content:center;font-weight:800;">
+          ⚖️ Calculadora TDEE & Metas (Calorías y Macros)
+        </button>
 
         <div class="field">
           <label for="accLinkNutriCodeInput">🩺 Código de tu Nutricionista (para compartirle tu avance)</label>
