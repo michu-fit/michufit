@@ -2715,8 +2715,11 @@
         <button type="button" class="btn btn-sm" id="btnToggleTheme">
           🌓 Cambiar Tema (Claro / Oscuro)
         </button>
+        <button type="button" class="btn btn-sm" onclick="window.openExcelPlanModal && window.openExcelPlanModal()">
+          📅 Importar Plan Mensual (Excel)
+        </button>
         <button type="button" class="btn btn-sm" id="btnOpenSettings" onclick="window.openModal && window.openModal('modalSettings')">
-          📦 Backup de Datos
+          📦 Backup / Importar Datos
         </button>
         <button type="button" class="btn btn-sm" id="btnOpenMobileModal" onclick="window.openModal && window.openModal('modalMobileApp')">
           📱 Instalar en Celu / Descargar .APK
@@ -2982,15 +2985,6 @@
               <input type="date" id="currentDateInput" aria-label="Fecha seleccionada" />
               <button type="button" class="btn btn-sm" id="btnNextDay" title="Día siguiente">▶</button>
               <button type="button" class="btn btn-sm" id="btnToday">Hoy</button>
-              <button type="button" class="btn btn-sm btn-primary" id="btnOpenSuggestedMenuDiary" onclick="window.openSuggestedMenuModal && window.openSuggestedMenuModal()" title="Ver menú semanal personalizado según tus gustos y objetivo">
-                🥗 Menú IA
-              </button>
-              <button type="button" class="btn btn-sm btn-purple admin-reto21-only" id="btnOpenReto21Diary" onclick="window.openReto21Modal && window.openReto21Modal()" style="display:none;" title="Programa interactivo Reto 21 Días (Comidas + Entrenamiento Gym/Casa)">
-                🔥 Reto 21 Días
-              </button>
-              <button type="button" class="btn btn-sm btn-purple" id="btnOpenExcelPlanDiary" onclick="window.openExcelPlanModal && window.openExcelPlanModal()" title="Precargar comidas del mes mediante Excel">
-                📅 Plan Excel
-              </button>
             </div>
           </div>
 
@@ -25221,7 +25215,7 @@ Respondé en español rioplatense ("vos"), en 2 a 3 oraciones cortas y contunden
           body: "Sumá tus vasos de 250 ml con 1 toque y usá el cronómetro solar con <strong>alarma sonora</strong> según tu piel e índice UV en vivo."
         },
         {
-          selector: "#btnOpenSuggestedMenuDiary",
+          selector: "#btnHeroSuggestedMenu",
           title: "🥗 Menú Semanal IA con lo que Tenés",
           body: "¿No sabés qué cocinar? Tocá <strong>🥗 Menú IA</strong> y te armo los 7 días cuadrando tus calorías y proteínas con tus propios ingredientes y lista del súper."
         },
