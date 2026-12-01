@@ -26906,8 +26906,9 @@ Respondé en español rioplatense ("vos"), en 2 a 3 oraciones cortas y contunden
         },
         trackWizardStep(stepIdx, stepId, seg, userNameHint) {
           const authOv = document.getElementById("modalAuthOverlay");
-          if (!authOv || !authOv.hasAttribute("open")) return;
-          if (authOv.getAttribute("data-auth-mode") !== "register") return;
+          const regFormEl = document.getElementById("authRegisterForm");
+          if (!authOv || authOv.getAttribute("data-auth-mode") !== "register") return;
+          if (regFormEl && regFormEl.style.display === "none") return;
           const now = Date.now();
           if (!wizState.wid || (stepIdx === 0 && wizState.completed)) {
             wizState.wid = "w-" + now + "-" + Math.random().toString(36).slice(2, 6);
