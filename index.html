@@ -7764,6 +7764,42 @@
           }
         }
 
+        // Deduplicar sesiones sincronizadas de Health Connect / Samsung Health (evita duplicados con IDs legacy Date.now())
+        const beforeDedupExLen = sDay.exercises.length;
+        const hasModernHcSess = sDay.exercises.some(ex => ex && /^ex-sh-sess-\d{4}-\d{2}-\d{2}-/.test(String(ex.id || "")));
+        const seenHcSessSig = new Map();
+        const dedupedExercises = [];
+        for (const ex of sDay.exercises) {
+          if (!ex) continue;
+          const eid = String(ex.id || "");
+          const isHcSess = eid.startsWith("ex-sh-sess-");
+          const isLegacyHcSess = /^ex-sh-sess-\d+-\d{10,}$/.test(eid);
+          if (isLegacyHcSess && hasModernHcSess) {
+            continue;
+          }
+          if (isHcSess) {
+            const sig = `${String(ex.name || "").trim().toLowerCase()}|${Number(ex.minutes) || 0}|${Number(ex.kcal) || 0}`;
+            if (seenHcSessSig.has(sig)) {
+              const prevPos = seenHcSessSig.get(sig);
+              const prevEx = dedupedExercises[prevPos];
+              const curModern = /^ex-sh-sess-\d{4}-\d{2}-\d{2}-/.test(eid);
+              const prevModern = prevEx && /^ex-sh-sess-\d{4}-\d{2}-\d{2}-/.test(String(prevEx.id || ""));
+              if (curModern && !prevModern) {
+                dedupedExercises[prevPos] = ex;
+              } else if ((Number(ex.updatedAt) || 0) > (Number(prevEx?.updatedAt) || 0)) {
+                dedupedExercises[prevPos] = ex;
+              }
+              continue;
+            }
+            seenHcSessSig.set(sig, dedupedExercises.length);
+          }
+          dedupedExercises.push(ex);
+        }
+        if (dedupedExercises.length !== beforeDedupExLen) {
+          sDay.exercises = dedupedExercises;
+          hadLocalChanges = true;
+        }
+
         const lStepUpd = Number(lDay.manualStepsUpdatedAt) || 0;
         const sStepUpd = Number(sDay.manualStepsUpdatedAt) || 0;
         if (lStepUpd > sStepUpd) {
@@ -20899,11 +20935,26 @@ Respondé en español rioplatense ("vos"), en 2 a 3 oraciones cortas y contunden
           updatedAnything = true;
         }
 
-        // Limpia sesiones previas sincronizadas de Samsung Health (incluyendo caminatas duplicadas)
-        day.exercises = day.exercises.filter(ex =>
-          !String(ex.id || "").startsWith("ex-sh-sess-") &&
-          !/^caminata\s*\(.*health/i.test(String(ex.name || "").trim())
-        );
+        // Limpia sesiones previas sincronizadas de Samsung Health (incluyendo caminatas duplicadas e IDs legacy Date.now())
+        if (!Array.isArray(appData.deletedItemIds)) appData.deletedItemIds = [];
+        const removedLegacyHcIds = [];
+        day.exercises = day.exercises.filter(ex => {
+          const eid = String(ex && ex.id || "");
+          if (eid.startsWith("ex-sh-sess-")) {
+            if (/^ex-sh-sess-\d+-\d{10,}$/.test(eid)) removedLegacyHcIds.push(eid);
+            return false;
+          }
+          if (/^caminata\s*\(.*health/i.test(String(ex && ex.name || "").trim())) return false;
+          return true;
+        });
+        if (removedLegacyHcIds.length > 0) {
+          for (const lid of removedLegacyHcIds) {
+            if (!appData.deletedItemIds.includes(lid)) appData.deletedItemIds.push(lid);
+          }
+          if (appData.deletedItemIds.length > 400) {
+            appData.deletedItemIds = appData.deletedItemIds.slice(-400);
+          }
+        }
 
         if (Array.isArray(sessionsList) && sessionsList.length > 0) {
           const nonDuplicateSessions = sessionsList.filter(sess => {
@@ -20919,13 +20970,16 @@ Respondé en español rioplatense ("vos"), en 2 a 3 oraciones cortas y contunden
             const kcal = Number(sess.kcal || sess.calories) > 0
               ? Math.round(Number(sess.kcal || sess.calories))
               : Math.max(20, Math.round(5.0 * weightKg * (mins / 60)));
+            const sessItemId = `ex-sh-sess-${effDate}-${idx}`;
+            appData.deletedItemIds = appData.deletedItemIds.filter(id => id !== sessItemId);
             day.exercises.push({
-              id: `ex-sh-sess-${idx}-${Date.now()}`,
+              id: sessItemId,
               name: `${title} (${sourceLabel})`,
               kcal,
               minutes: mins,
               emoji: "⌚",
-              time: sess.time || timeStr
+              time: sess.time || timeStr,
+              updatedAt: Date.now()
             });
             updatedAnything = true;
           });
