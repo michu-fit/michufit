@@ -20902,6 +20902,9 @@ Respondé en español rioplatense ("vos"), en 2 a 3 oraciones cortas y contunden
             try { localStorage.setItem("michufit_steps_perm_ok", "1"); } catch (_) {}
           }
           const dayBefore = ensureDayRecord(targetDate);
+          if (data.debugInfo) {
+            dayBefore.hcDebugInfo = String(data.debugInfo).slice(0, 500);
+          }
           const prevOverride = Number(dayBefore.manualStepsOverride) || 0;
 
           const res = applySyncedStepsAndExercises(
