@@ -2666,6 +2666,9 @@
       </div>
 
       <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
+        <a href="./analytics.html" target="_blank" rel="noopener" class="tab-btn web-superadmin-only" id="btnHeaderWebAnalytics" title="Consola Ejecutiva de Analytics (Solo Web Super-Admin)" style="display:none;flex:0 0 auto;white-space:nowrap;padding:6px 10px;font-size:0.76rem;border-color:rgba(56,189,248,0.45);background:rgba(56,189,248,0.12);color:var(--accent);text-decoration:none;align-items:center;gap:4px;font-weight:800;">
+          📊 Analytics
+        </a>
         <button type="button" class="tab-btn" data-tab="tab-admin-coach" id="navTabAdminCoach" style="flex:0 0 auto;white-space:nowrap;padding:6px 10px;font-size:0.78rem;border-color:var(--border);background:var(--bg-card);color:var(--text);display:inline-flex;align-items:center;gap:5px;">
           <span id="navTabAdminCoachText">👑 Admin</span>
           <span id="navPendingUsersBadge" style="display:none;min-width:19px;height:19px;padding:0 5px;border-radius:999px;background:var(--danger);color:#fff;font-size:0.7rem;font-weight:900;line-height:19px;text-align:center;">0</span>
@@ -3895,6 +3898,7 @@
             </label>
             <button type="button" class="btn btn-sm" id="btnRefreshAnalyticsNow" style="padding:4px 8px;font-size:0.72rem;">🔄</button>
             <button type="button" class="btn btn-sm" id="btnExportAnalyticsCsv" style="padding:4px 8px;font-size:0.72rem;">📥 CSV</button>
+            <a href="./analytics.html" target="_blank" rel="noopener" class="btn btn-sm btn-primary web-superadmin-only" id="btnOpenWebAnalyticsConsole" style="display:none;padding:4px 10px;font-size:0.72rem;text-decoration:none;align-items:center;gap:4px;">📊 Consola Web ↗</a>
           </div>
         </div>
         <div id="adminProductAnalyticsBody" style="display:flex;flex-direction:column;gap:12px;"></div>
@@ -15649,6 +15653,16 @@
         el.style.display = canAccessReto21 ? "inline-flex" : "none";
       });
 
+      const isAndroidWebView = Boolean(
+        window.MichuAndroidHealth && typeof window.MichuAndroidHealth.requestAndReadTodayHealth === "function"
+      );
+      const isWebSuperAdmin = Boolean(
+        currentUserInfo && currentUserInfo.role === "superadmin" && !isAndroidWebView
+      );
+      document.querySelectorAll(".web-superadmin-only").forEach(el => {
+        el.style.display = isWebSuperAdmin ? "inline-flex" : "none";
+      });
+
       if (typeof updateAiPhotoQuotaUI === "function") {
         updateAiPhotoQuotaUI();
       }
@@ -26228,12 +26242,65 @@ Respondé en español rioplatense ("vos"), en 2 a 3 oraciones cortas y contunden
         return days === 1 ? "Hace 1 día" : `Hace ${days} días`;
       }
 
+      const SUPABASE_EVENTS_URL = SUPABASE_TABLE_URL.replace(/\/michufit_users$/, "/michufit_analytics_events");
+      let _eventsTableUnavailable = false;
+      let _sessionStartEmitted = false;
+      let _tabEnteredAtMs = Date.now();
+
+      function getOrCreateAnonId() {
+        try {
+          let aid = localStorage.getItem("michufit_anon_id");
+          if (!aid) {
+            aid = "a-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 8);
+            localStorage.setItem("michufit_anon_id", aid);
+          }
+          return aid;
+        } catch (_) {
+          return "a-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 6);
+        }
+      }
+
+      function detectVisitSource() {
+        try {
+          const qs = new URLSearchParams(window.location.search || "");
+          const utm = (qs.get("utm_source") || qs.get("ref") || "").trim().toLowerCase();
+          if (utm) {
+            try { sessionStorage.setItem("michufit_visit_source", utm); } catch (_) {}
+            return utm.slice(0, 48);
+          }
+          const saved = sessionStorage.getItem("michufit_visit_source");
+          if (saved) return saved;
+        } catch (_) {}
+        if (window.MichuAndroidHealth && typeof window.MichuAndroidHealth.requestAndReadTodayHealth === "function") {
+          return "playstore";
+        }
+        try {
+          if (document.referrer) {
+            const refHost = new URL(document.referrer).hostname.replace(/^www\./, "").toLowerCase();
+            if (refHost && refHost !== window.location.hostname.toLowerCase()) {
+              if (refHost.includes("instagram")) return "instagram";
+              if (refHost.includes("whatsapp") || refHost === "wa.me") return "whatsapp";
+              if (refHost.includes("facebook") || refHost === "fb.me") return "facebook";
+              if (refHost.includes("google.")) return "google";
+              if (refHost.includes("tiktok")) return "tiktok";
+              if (refHost.includes("t.co") || refHost.includes("twitter") || refHost.includes("x.com")) return "x";
+              return refHost.slice(0, 48);
+            }
+          }
+        } catch (_) {}
+        return "direct";
+      }
+
+      const anonId = getOrCreateAnonId();
+      const visitSource = detectVisitSource();
+
       const sessionState = {
         sid: "s-" + Date.now() + "-" + Math.random().toString(36).slice(2, 7),
         uid: "",
         userName: "",
         role: "patient",
         device: detectDevicePlatform(),
+        source: visitSource,
         date: localDateStr(),
         startedAt: Date.now(),
         lastActiveAt: Date.now(),
@@ -26245,6 +26312,61 @@ Respondé en español rioplatense ("vos"), en 2 a 3 oraciones cortas y contunden
         lastFlushMs: 0,
         flushing: false
       };
+
+      function emitAnalyticsEvent(eventType, opts = {}, useKeepalive = false) {
+        if (_eventsTableUnavailable) return;
+        try {
+          const nowDt = new Date();
+          const row = {
+            event_date: localDateStr(nowDt),
+            event_hour: nowDt.getHours(),
+            event_type: String(eventType),
+            anon_id: anonId,
+            session_id: sessionState.sid,
+            user_id: sessionState.uid || null,
+            user_name: sessionState.userName || null,
+            user_role: sessionState.uid ? (sessionState.role || "patient") : null,
+            device: sessionState.device,
+            source: visitSource,
+            screen: opts.screen || sessionState.activeTab || null,
+            step_idx: (typeof opts.stepIdx === "number") ? opts.stepIdx : null,
+            duration_sec: Math.max(0, Math.round(Number(opts.durationSec) || 0)),
+            meta: opts.meta || {}
+          };
+          _nativeFetch(SUPABASE_EVENTS_URL, {
+            method: "POST",
+            keepalive: Boolean(useKeepalive),
+            headers: {
+              "apikey": SUPABASE_KEY,
+              "Authorization": `Bearer ${SUPABASE_KEY}`,
+              "Content-Type": "application/json",
+              "Prefer": "return=minimal"
+            },
+            body: JSON.stringify([row])
+          }).then(res => {
+            if (res && res.status === 404) _eventsTableUnavailable = true;
+          }).catch(() => {});
+        } catch (_) {}
+      }
+
+      function emitTabElapsedAndSwitch(nextTab, useKeepalive = false) {
+        const now = Date.now();
+        const prevTab = sessionState.activeTab || "tab-diary";
+        const elapsed = Math.min(600, Math.max(0, Math.round((now - _tabEnteredAtMs) / 1000)));
+        if (elapsed >= 2 && sessionState.uid) {
+          emitAnalyticsEvent("tab_view", { screen: prevTab, durationSec: elapsed }, useKeepalive);
+        }
+        if (nextTab) {
+          sessionState.activeTab = nextTab;
+        }
+        _tabEnteredAtMs = now;
+      }
+
+      // Capturar visita inicial (incluye visitantes anónimos en Splash antes de loguearse)
+      emitAnalyticsEvent("page_visit", {
+        screen: localStorage.getItem("michufit_auth_token") ? "tab-diary" : "splash",
+        meta: { path: window.location.pathname || "/", sw: Boolean(navigator.serviceWorker && navigator.serviceWorker.controller) }
+      }, false);
 
       const wizState = {
         wid: "",
@@ -26451,7 +26573,7 @@ Respondé en español rioplatense ("vos"), en 2 a 3 oraciones cortas y contunden
       if (typeof _prevSwitchTab === "function") {
         switchTab = window.switchTab = function (tabId) {
           accumulateActiveSeconds();
-          sessionState.activeTab = tabId || "tab-diary";
+          emitTabElapsedAndSwitch(tabId || "tab-diary", false);
           _prevSwitchTab(tabId);
           flushSessionAnalytics(false, false);
         };
@@ -26462,8 +26584,9 @@ Respondé en español rioplatense ("vos"), en 2 a 3 oraciones cortas y contunden
         openModal = window.openModal = function (id) {
           if (id === "modalSuggestedMenu") {
             accumulateActiveSeconds();
-            sessionState.activeTab = "modal-menu-ia";
+            emitTabElapsedAndSwitch("modal-menu-ia", false);
             sessionState.actions.menuAi = (sessionState.actions.menuAi || 0) + 1;
+            emitAnalyticsEvent("action", { screen: "modal-menu-ia", meta: { actionName: "menuAi" } }, false);
           }
           _prevOpenModal(id);
         };
@@ -26475,7 +26598,7 @@ Respondé en español rioplatense ("vos"), en 2 a 3 oraciones cortas y contunden
           if (id === "modalSuggestedMenu") {
             accumulateActiveSeconds();
             const act = document.querySelector(".tab-panel.active");
-            sessionState.activeTab = (act && act.id) ? act.id : "tab-diary";
+            emitTabElapsedAndSwitch((act && act.id) ? act.id : "tab-diary", false);
           }
           _prevCloseModal(id);
         };
@@ -26485,6 +26608,7 @@ Respondé en español rioplatense ("vos"), en 2 a 3 oraciones cortas y contunden
         const _origAddFood = addFoodItemToDay;
         addFoodItemToDay = function (...args) {
           sessionState.actions.meals = (sessionState.actions.meals || 0) + 1;
+          emitAnalyticsEvent("action", { screen: sessionState.activeTab, meta: { actionName: "meals" } }, false);
           return _origAddFood.apply(this, args);
         };
       }
@@ -26493,6 +26617,7 @@ Respondé en español rioplatense ("vos"), en 2 a 3 oraciones cortas y contunden
         const _origPhotoQuota = consumeOnePhotoScanQuota;
         consumeOnePhotoScanQuota = function (...args) {
           sessionState.actions.photos = (sessionState.actions.photos || 0) + 1;
+          emitAnalyticsEvent("action", { screen: "tab-scanner", meta: { actionName: "photos" } }, false);
           return _origPhotoQuota.apply(this, args);
         };
       }
@@ -26504,10 +26629,37 @@ Respondé en español rioplatense ("vos"), en 2 a 3 oraciones cortas y contunden
             const p = typeof payload === "string" ? JSON.parse(payload) : payload;
             if (p && Number(p.steps) >= 50) {
               sessionState.actions.steps = (sessionState.actions.steps || 0) + 1;
+              emitAnalyticsEvent("action", { screen: sessionState.activeTab, meta: { actionName: "steps", steps: Number(p.steps) || 0 } }, false);
             }
           } catch (_) {}
           return _origHealthCb(payload);
         };
+      }
+
+      // Captura delegada liviana para Agua, Ayuno y Vitamina D
+      let _lastWaterEvMs = 0;
+      let _lastVitDEvMs = 0;
+      document.addEventListener("click", (ev) => {
+        const t = ev.target;
+        if (!t || !t.closest) return;
+        const now = Date.now();
+        if (t.closest("#waterCupsGrid") && now - _lastWaterEvMs > 3000) {
+          _lastWaterEvMs = now;
+          emitAnalyticsEvent("action", { screen: "tab-diary", meta: { actionName: "water" } }, false);
+        } else if (t.closest("#btnStartFastNow, #btnStartFastCustomTime")) {
+          emitAnalyticsEvent("action", { screen: "tab-fasting", meta: { actionName: "fasting" } }, false);
+        } else if (t.closest("#vitDModuleInner button") && now - _lastVitDEvMs > 5000) {
+          _lastVitDEvMs = now;
+          emitAnalyticsEvent("action", { screen: "tab-diary", meta: { actionName: "vitD" } }, false);
+        }
+      }, true);
+
+      function ensureSessionStartEmitted() {
+        if (!_sessionStartEmitted && sessionState.uid) {
+          _sessionStartEmitted = true;
+          _tabEnteredAtMs = Date.now();
+          emitAnalyticsEvent("session_start", { screen: sessionState.activeTab }, false);
+        }
       }
 
       // Heartbeat cada 60s solo mientras la pestaña está visible y activa
@@ -26518,7 +26670,9 @@ Respondé en español rioplatense ("vos"), en 2 a 3 oraciones cortas y contunden
             sessionState.userName = String(currentUserInfo.name || "Usuario");
             sessionState.role = String(currentUserInfo.role || "patient");
           }
+          ensureSessionStartEmitted();
           flushSessionAnalytics(true, false);
+          emitAnalyticsEvent("session_heartbeat", { screen: sessionState.activeTab, durationSec: sessionState.durationSec }, false);
         }
       }, 60000);
 
@@ -26528,6 +26682,7 @@ Respondé en español rioplatense ("vos"), en 2 a 3 oraciones cortas y contunden
           sessionState.uid = String(currentUserInfo.id);
           sessionState.userName = String(currentUserInfo.name || "Usuario");
           sessionState.role = String(currentUserInfo.role || "patient");
+          ensureSessionStartEmitted();
           flushSessionAnalytics(true, false);
         }
       }, 3200);
@@ -26536,21 +26691,42 @@ Respondé en español rioplatense ("vos"), en 2 a 3 oraciones cortas y contunden
       document.addEventListener("visibilitychange", () => {
         if (document.visibilityState === "hidden") {
           flushSessionAnalytics(true, true);
+          emitTabElapsedAndSwitch(null, true);
+          if (sessionState.uid) {
+            emitAnalyticsEvent("session_end", { screen: sessionState.activeTab, durationSec: Math.max(1, sessionState.durationSec) }, true);
+          }
           if (wizState.wid && !wizState.completed && wizState.maxStepIdx >= 0) {
             wizState.abandonedReason = wizState.abandonedReason || "app_hidden";
             wizState.dirty = true;
             flushWizardAnalytics(true);
+            emitAnalyticsEvent("wizard_abandon", {
+              screen: "wizard:" + (wizState.lastStepId || ""),
+              stepIdx: wizState.maxStepIdx,
+              durationSec: Math.max(1, Math.round((Date.now() - (wizState.startedAt || Date.now())) / 1000)),
+              meta: { wid: wizState.wid, nameHint: wizState.nameHint, reason: wizState.abandonedReason }
+            }, true);
           }
         } else {
           sessionState.lastTickMs = Date.now();
+          _tabEnteredAtMs = Date.now();
         }
       });
       window.addEventListener("pagehide", () => {
         flushSessionAnalytics(true, true);
+        emitTabElapsedAndSwitch(null, true);
+        if (sessionState.uid) {
+          emitAnalyticsEvent("session_end", { screen: sessionState.activeTab, durationSec: Math.max(1, sessionState.durationSec) }, true);
+        }
         if (wizState.wid && !wizState.completed && wizState.maxStepIdx >= 0) {
           wizState.abandonedReason = wizState.abandonedReason || "page_closed";
           wizState.dirty = true;
           flushWizardAnalytics(true);
+          emitAnalyticsEvent("wizard_abandon", {
+            screen: "wizard:" + (wizState.lastStepId || ""),
+            stepIdx: wizState.maxStepIdx,
+            durationSec: Math.max(1, Math.round((Date.now() - (wizState.startedAt || Date.now())) / 1000)),
+            meta: { wid: wizState.wid, nameHint: wizState.nameHint, reason: wizState.abandonedReason }
+          }, true);
         }
       });
 
@@ -26882,6 +27058,7 @@ Respondé en español rioplatense ("vos"), en 2 a 3 oraciones cortas y contunden
           sessionState.userName = String(uInfo.name || "Usuario");
           sessionState.role = String(uInfo.role || "patient");
           sessionState.lastTickMs = Date.now();
+          ensureSessionStartEmitted();
           flushSessionAnalytics(true, false);
         },
         trackWizardStep(stepIdx, stepId, seg, userNameHint) {
@@ -26890,7 +27067,9 @@ Respondé en español rioplatense ("vos"), en 2 a 3 oraciones cortas y contunden
           if (!authOv || authOv.getAttribute("data-auth-mode") !== "register") return;
           if (regFormEl && regFormEl.style.display === "none") return;
           const now = Date.now();
+          let isNewAttempt = false;
           if (!wizState.wid || (stepIdx === 0 && wizState.completed)) {
+            isNewAttempt = true;
             wizState.wid = "w-" + now + "-" + Math.random().toString(36).slice(2, 6);
             wizState.date = localDateStr();
             wizState.startedAt = now;
@@ -26912,12 +27091,25 @@ Respondé en español rioplatense ("vos"), en 2 a 3 oraciones cortas y contunden
           if (Number(seg) > wizState.maxSeg) wizState.maxSeg = Number(seg);
           if (userNameHint) wizState.nameHint = String(userNameHint).slice(0, 24);
           wizState.dirty = true;
+          const durSec = Math.max(1, Math.round((now - (wizState.startedAt || now)) / 1000));
+          emitAnalyticsEvent(isNewAttempt ? "wizard_start" : "wizard_step", {
+            screen: "wizard:" + wizState.lastStepId,
+            stepIdx: wizState.lastStepIdx,
+            durationSec: durSec,
+            meta: { wid: wizState.wid, nameHint: wizState.nameHint, seg: Number(seg) || 0 }
+          }, false);
           scheduleWizardFlush(stepIdx === 0 ? 800 : 2500);
         },
         trackWizardSkip() {
           if (!wizState.wid) return;
           wizState.skips = (wizState.skips || 0) + 1;
           wizState.dirty = true;
+          emitAnalyticsEvent("wizard_skip", {
+            screen: "wizard:" + (wizState.lastStepId || ""),
+            stepIdx: wizState.lastStepIdx,
+            durationSec: Math.max(1, Math.round((Date.now() - (wizState.startedAt || Date.now())) / 1000)),
+            meta: { wid: wizState.wid, nameHint: wizState.nameHint }
+          }, false);
         },
         markWizardCompleted(via) {
           if (!wizState.wid) return;
@@ -26925,16 +27117,32 @@ Respondé en español rioplatense ("vos"), en 2 a 3 oraciones cortas y contunden
           wizState.completedVia = String(via || "email");
           wizState.abandonedReason = "";
           wizState.dirty = true;
+          emitAnalyticsEvent("wizard_complete", {
+            screen: "wizard:plan_ready",
+            stepIdx: 24,
+            durationSec: Math.max(1, Math.round((Date.now() - (wizState.startedAt || Date.now())) / 1000)),
+            meta: { wid: wizState.wid, nameHint: wizState.nameHint, via: wizState.completedVia }
+          }, false);
           flushWizardAnalytics(false);
         },
         markWizardAbandoned(reason) {
           if (!wizState.wid || wizState.completed) return;
           wizState.abandonedReason = String(reason || "exit");
           wizState.dirty = true;
+          emitAnalyticsEvent("wizard_abandon", {
+            screen: "wizard:" + (wizState.lastStepId || ""),
+            stepIdx: wizState.maxStepIdx,
+            durationSec: Math.max(1, Math.round((Date.now() - (wizState.startedAt || Date.now())) / 1000)),
+            meta: { wid: wizState.wid, nameHint: wizState.nameHint, reason: wizState.abandonedReason }
+          }, false);
           flushWizardAnalytics(false);
         },
         renderAdminDashboard(isSuper) {
           renderAdminProductAnalyticsUI(isSuper);
+          const isAndroidWV = Boolean(window.MichuAndroidHealth && typeof window.MichuAndroidHealth.requestAndReadTodayHealth === "function");
+          document.querySelectorAll(".web-superadmin-only").forEach(el => {
+            el.style.display = (isSuper && !isAndroidWV) ? "inline-flex" : "none";
+          });
           if (isSuper && !window._michuAnalyticsInitialLoaded) {
             window._michuAnalyticsInitialLoaded = true;
             fetchFreshAnalyticsFromCloud().then(() => renderAdminProductAnalyticsUI(true));

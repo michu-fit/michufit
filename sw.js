@@ -1,4 +1,4 @@
-const CACHE_NAME = 'michufit-cloud-v115';
+const CACHE_NAME = 'michufit-cloud-v116';
 const ASSETS = ['./', './index.html', './privacidad.html', './terminos.html', './eliminar-cuenta.html', './manifest.json', './icon.svg', './icon-192.png', './icon-512.png', './icon-maskable-512.png', './apple-touch-icon.png'];
 
 self.addEventListener('install', (e) => {
@@ -46,8 +46,10 @@ function fetchWithTimeout(urlStr, ms = 12000) {
 }
 
 self.addEventListener('fetch', (e) => {
-  // Jamás interceptar ni reescribir peticiones cross-origin (Google OAuth, Supabase, APIs externas) ni llamadas POST/API
-  if (e.request.method !== 'GET' || !e.request.url.startsWith(self.location.origin) || e.request.url.includes('/api/') || e.request.url.includes('.apk')) return;
+  // Jamás interceptar ni reescribir peticiones cross-origin (Google OAuth, Supabase, APIs externas), analytics.html ni llamadas POST/API
+  if (e.request.method !== 'GET' || !e.request.url.startsWith(self.location.origin) || e.request.url.includes('/api/') || e.request.url.includes('.apk') || e.request.url.includes('analytics.html')) return;
+  const reqPath = new URL(e.request.url).pathname;
+  const isMainAppRoute = reqPath.endsWith('/') || reqPath.endsWith('/index.html');
   e.respondWith(
     fetchWithTimeout(e.request.url, 12000)
       .then((res) => {
@@ -55,7 +57,7 @@ self.addEventListener('fetch', (e) => {
           const clone = res.clone();
           caches.open(CACHE_NAME).then((c) => {
             c.put(e.request, clone);
-            if (e.request.mode === 'navigate') {
+            if (e.request.mode === 'navigate' && isMainAppRoute) {
               c.put('./', res.clone());
               c.put('./index.html', res.clone());
             }

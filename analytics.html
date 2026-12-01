@@ -1,0 +1,1009 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Michu Fit — Consola Web de Analytics (Admin)</title>
+  <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@600;700;800;900&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #0b1215;
+      --bg-elev: #111c21;
+      --bg-card: #16242a;
+      --border: rgba(255, 255, 255, 0.09);
+      --text: #f1f5f9;
+      --text-muted: #94a3b8;
+      --accent: #14bd8e;
+      --accent-soft: rgba(20, 189, 142, 0.14);
+      --info: #38bdf8;
+      --info-soft: rgba(56, 189, 248, 0.14);
+      --purple: #a855f7;
+      --purple-soft: rgba(168, 85, 247, 0.14);
+      --warn: #f59e0b;
+      --warn-soft: rgba(245, 158, 11, 0.14);
+      --danger: #ef4444;
+      --danger-soft: rgba(239, 68, 68, 0.14);
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+      background: radial-gradient(circle at 18% 0%, rgba(20, 189, 142, 0.11) 0%, transparent 42%),
+                  radial-gradient(circle at 86% 4%, rgba(56, 189, 248, 0.09) 0%, transparent 40%),
+                  var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      line-height: 1.5;
+      padding: 20px 24px 60px;
+    }
+    .wrap { max-width: 1360px; margin: 0 auto; display: flex; flex-direction: column; gap: 18px; }
+    .topbar {
+      display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap;
+      background: var(--bg-elev); border: 1px solid var(--border); border-radius: 18px; padding: 14px 18px;
+      position: sticky; top: 12px; z-index: 30; backdrop-filter: blur(14px);
+    }
+    .brand { display: flex; align-items: center; gap: 11px; }
+    .brand img { width: 38px; height: 38px; border-radius: 10px; }
+    .brand h1 { font-family: 'Outfit', sans-serif; font-size: 1.25rem; font-weight: 800; line-height: 1.15; }
+    .brand small { color: var(--text-muted); font-size: 0.76rem; display: block; }
+    .controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .btn {
+      display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px; border-radius: 10px;
+      border: 1px solid var(--border); background: var(--bg-card); color: var(--text);
+      font-family: inherit; font-size: 0.78rem; font-weight: 700; cursor: pointer; text-decoration: none;
+      transition: transform 0.12s ease, border-color 0.15s ease, background 0.15s ease;
+    }
+    .btn:hover { border-color: rgba(255,255,255,0.22); }
+    .btn.active, .btn-primary { background: var(--accent); color: #052018; border-color: var(--accent); font-weight: 800; }
+    .btn-ghost { background: transparent; }
+    .pill-group { display: inline-flex; gap: 4px; background: var(--bg); padding: 3px; border-radius: 11px; border: 1px solid var(--border); }
+    .pill-group .btn { border: none; padding: 5px 10px; border-radius: 8px; background: transparent; color: var(--text-muted); }
+    .pill-group .btn.active { background: var(--accent); color: #052018; }
+    .toggle-lbl {
+      display: inline-flex; align-items: center; gap: 6px; font-size: 0.77rem; font-weight: 700;
+      color: var(--text-muted); padding: 6px 10px; border-radius: 10px; border: 1px solid var(--border);
+      background: var(--bg-card); cursor: pointer;
+    }
+    .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(195px, 1fr)); gap: 12px; }
+    .kpi {
+      background: var(--bg-elev); border: 1px solid var(--border); border-radius: 16px; padding: 15px 16px;
+      display: flex; flex-direction: column; gap: 4px;
+    }
+    .kpi-label { font-size: 0.71rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted); }
+    .kpi-val { font-family: 'Outfit', sans-serif; font-size: 1.75rem; font-weight: 900; line-height: 1.1; }
+    .kpi-sub { font-size: 0.75rem; color: var(--text-muted); }
+    .grid-2 { display: grid; grid-template-columns: repeat(12, 1fr); gap: 16px; }
+    .span-8 { grid-column: span 8; }
+    .span-4 { grid-column: span 4; }
+    .span-6 { grid-column: span 6; }
+    .span-12 { grid-column: span 12; }
+    @media (max-width: 980px) {
+      .span-8, .span-4, .span-6 { grid-column: span 12; }
+      body { padding: 12px 12px 48px; }
+    }
+    .card {
+      background: var(--bg-elev); border: 1px solid var(--border); border-radius: 18px; padding: 18px 20px;
+      display: flex; flex-direction: column; gap: 13px;
+    }
+    .card-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; flex-wrap: wrap; }
+    .card-title { font-family: 'Outfit', sans-serif; font-size: 1.05rem; font-weight: 800; }
+    .card-sub { font-size: 0.77rem; color: var(--text-muted); }
+    .chip {
+      display: inline-flex; align-items: center; gap: 4px; padding: 3px 9px; border-radius: 999px;
+      font-size: 0.71rem; font-weight: 800; background: var(--bg-card); border: 1px solid var(--border); color: var(--text);
+    }
+    .bar-row { display: flex; flex-direction: column; gap: 4px; }
+    .bar-head { display: flex; justify-content: space-between; font-size: 0.79rem; gap: 8px; }
+    .bar-track { height: 9px; border-radius: 999px; background: rgba(255,255,255,0.07); overflow: hidden; }
+    .bar-fill { height: 100%; border-radius: 999px; transition: width 0.35s ease; }
+    .heat-grid { display: grid; grid-template-columns: repeat(12, 1fr); gap: 6px; }
+    .heat-cell {
+      border-radius: 9px; padding: 7px 4px; text-align: center; border: 1px solid var(--border);
+      display: flex; flex-direction: column; gap: 2px; font-size: 0.7rem;
+    }
+    .wiz-bars {
+      display: grid; grid-template-columns: repeat(25, minmax(14px, 1fr)); gap: 5px;
+      align-items: end; height: 150px; padding: 8px 4px 2px; border-bottom: 1px solid var(--border);
+    }
+    .wiz-col { display: flex; flex-direction: column; align-items: center; height: 100%; justify-content: flex-end; gap: 4px; }
+    .wiz-bar { width: 100%; border-radius: 5px 5px 0 0; min-height: 3px; transition: height 0.3s ease; }
+    .wiz-num { font-size: 0.62rem; color: var(--text-muted); font-weight: 700; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.8rem; }
+    th { text-align: left; font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted); padding: 8px 10px; border-bottom: 1px solid var(--border); }
+    td { padding: 9px 10px; border-bottom: 1px solid rgba(255,255,255,0.05); vertical-align: middle; }
+    tr:hover td { background: rgba(255,255,255,0.025); }
+    .table-wrap { overflow-x: auto; max-height: 420px; overflow-y: auto; }
+    .banner-warn {
+      background: var(--warn-soft); border: 1.5px solid rgba(245, 158, 11, 0.45); border-radius: 14px;
+      padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; font-size: 0.83rem;
+    }
+    pre.sql-box {
+      background: #070d10; border: 1px solid var(--border); border-radius: 10px; padding: 11px 13px;
+      font-size: 0.74rem; color: #a7f3d0; overflow-x: auto; line-height: 1.45;
+    }
+    .locked-screen {
+      max-width: 480px; margin: 90px auto; background: var(--bg-elev); border: 1.5px solid var(--border);
+      border-radius: 20px; padding: 28px 24px; text-align: center; display: flex; flex-direction: column; gap: 14px; align-items: center;
+    }
+    .svg-chart { width: 100%; height: 220px; display: block; }
+    .status-dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; margin-right: 5px; }
+  </style>
+</head>
+<body>
+  <div id="lockedContainer" class="locked-screen" style="display:none;">
+    <div style="font-size:2.4rem;">🔒👑</div>
+    <h2 style="font-family:'Outfit',sans-serif;font-size:1.35rem;">Acceso exclusivo Super-Admin (Web)</h2>
+    <p style="font-size:0.86rem;color:var(--text-muted);">
+      Esta consola de Analytics solo puede abrirse desde una sesión activa de administrador en el navegador web.
+    </p>
+    <a href="./" class="btn btn-primary">← Volver a Michu Fit e iniciar sesión</a>
+  </div>
+
+  <div id="dashboardApp" class="wrap" style="display:none;">
+    <header class="topbar">
+      <div class="brand">
+        <img src="./icon-192.png" alt="Michu Fit" />
+        <div>
+          <h1>📊 Michu Fit Analytics <span class="chip" style="background:var(--accent-soft);color:var(--accent);border-color:rgba(20,189,142,0.35);margin-left:4px;">Admin Web</span></h1>
+          <small id="dataSourceBadge">Conectando con Supabase...</small>
+        </div>
+      </div>
+      <div class="controls">
+        <div class="pill-group" id="rangePills">
+          <button type="button" class="btn" data-days="1">Hoy</button>
+          <button type="button" class="btn" data-days="7">7 días</button>
+          <button type="button" class="btn active" data-days="14">14 días</button>
+          <button type="button" class="btn" data-days="30">30 días</button>
+          <button type="button" class="btn" data-days="999">Todo</button>
+        </div>
+        <label class="toggle-lbl">
+          <input type="checkbox" id="chkExcludeAdmin" checked />
+          Excluir Admin / Demo
+        </label>
+        <button type="button" class="btn" id="btnRefresh">🔄 Actualizar</button>
+        <button type="button" class="btn" id="btnExportCsv">📥 Exportar CSV</button>
+        <a href="./" class="btn btn-ghost">← App</a>
+      </div>
+    </header>
+
+    <div id="sqlSetupBanner" class="banner-warn" style="display:none;">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+        <strong style="color:var(--warn);">⚡ Paso único pendiente en Supabase: crear la tabla <code>michufit_analytics_events</code></strong>
+        <button type="button" class="btn btn-primary" id="btnCopyTableSql">📋 Copiar SQL para Supabase</button>
+      </div>
+      <span style="color:var(--text);">
+        Mientras tanto te muestro los datos ya registrados en tus filas de sistema. Pegá este SQL una sola vez en tu <a href="https://supabase.com/dashboard/project/awnebrgpbxfrcammoiqe/sql" target="_blank" rel="noopener" style="color:var(--info);font-weight:800;">SQL Editor de Supabase ↗</a> y tocá <strong>Run</strong> para habilitar el tracking ilimitado de visitas anónimas, UTM y retención:
+      </span>
+      <pre class="sql-box" id="sqlPreviewBox"></pre>
+    </div>
+
+    <section class="kpi-grid" id="kpiGrid"></section>
+
+    <section class="grid-2">
+      <!-- Evolución Diaria -->
+      <div class="card span-8">
+        <div class="card-head">
+          <div>
+            <div class="card-title">📈 Evolución Diaria (Visitas, Usuarios Activos DAU y Sesiones)</div>
+            <div class="card-sub">Tendencia día a día en horario de Argentina</div>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;font-size:0.73rem;">
+            <span class="chip" style="color:var(--info);border-color:rgba(56,189,248,0.35);">● Visitas / Sesiones</span>
+            <span class="chip" style="color:var(--accent);border-color:rgba(20,189,142,0.35);">● Usuarios únicos (DAU)</span>
+          </div>
+        </div>
+        <div id="dailyChartBox"></div>
+      </div>
+
+      <!-- Embudo Completo -->
+      <div class="card span-4">
+        <div class="card-head">
+          <div>
+            <div class="card-title">🎯 Embudo End-to-End</div>
+            <div class="card-sub">Desde la 1.ª visita hasta la retención</div>
+          </div>
+        </div>
+        <div id="fullFunnelBox" style="display:flex;flex-direction:column;gap:10px;"></div>
+      </div>
+
+      <!-- Radiografía 25 pasos Wizard -->
+      <div class="card span-12">
+        <div class="card-head">
+          <div>
+            <div class="card-title">🧙 Radiografía del Wizard de Registro (Paso 1 al 25 — Abandonos y Fricción)</div>
+            <div class="card-sub">Mide exactamente hasta qué pantalla llega cada visitante antes de crear cuenta o abandonar</div>
+          </div>
+          <span class="chip" id="wizardHeaderSummary">0 intentos</span>
+        </div>
+        <div id="wizard25Box"></div>
+      </div>
+
+      <!-- Horarios Pico -->
+      <div class="card span-6">
+        <div class="card-head">
+          <div>
+            <div class="card-title">🕒 Horarios Pico de Actividad (00h a 23h)</div>
+            <div class="card-sub">Cuándo abren Michu Fit tus usuarios durante el día</div>
+          </div>
+        </div>
+        <div id="hourlyHeatBox"></div>
+      </div>
+
+      <!-- Adopción de Funcionalidades + Tiempo por Pantalla -->
+      <div class="card span-6">
+        <div class="card-head">
+          <div>
+            <div class="card-title">⚡ Tiempo por Pantalla y Adopción de Módulos</div>
+            <div class="card-sub">Dónde pasan más tiempo y qué funciones realmente usan</div>
+          </div>
+        </div>
+        <div id="screensAndFeaturesBox" style="display:flex;flex-direction:column;gap:11px;"></div>
+      </div>
+
+      <!-- Dispositivos y Origen del Tráfico -->
+      <div class="card span-6">
+        <div class="card-head">
+          <div>
+            <div class="card-title">📱 Dispositivos y Plataformas</div>
+            <div class="card-sub">App Play Store Android vs Web Móvil vs iPhone vs PC</div>
+          </div>
+        </div>
+        <div id="devicesBox" style="display:flex;flex-direction:column;gap:9px;"></div>
+      </div>
+
+      <div class="card span-6">
+        <div class="card-head">
+          <div>
+            <div class="card-title">🌐 Origen de las Visitas (Referrer / UTM)</div>
+            <div class="card-sub">De dónde llegan tus visitas (usá <code>?utm_source=whatsapp</code> o <code>instagram</code>)</div>
+          </div>
+        </div>
+        <div id="sourcesBox" style="display:flex;flex-direction:column;gap:9px;"></div>
+      </div>
+
+      <!-- Semáforo de Retención por Usuario / Tester -->
+      <div class="card span-12">
+        <div class="card-head">
+          <div>
+            <div class="card-title">🚦 Semáforo de Usuarios y Testers (Retención, Permanencia y Riesgo)</div>
+            <div class="card-sub">Seguimiento individual para los 14 días de Prueba Cerrada y retención en Producción</div>
+          </div>
+          <div class="pill-group" id="userFilterPills">
+            <button type="button" class="btn active" data-ufilter="all">Todos</button>
+            <button type="button" class="btn" data-ufilter="active">🟢 Activos (≤2d)</button>
+            <button type="button" class="btn" data-ufilter="warn">🟡 Alerta (3–5d)</button>
+            <button type="button" class="btn" data-ufilter="risk">🔴 Inactivos / 0 comidas</button>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Estado</th>
+                <th>Usuario</th>
+                <th>Plataforma</th>
+                <th>Último acceso</th>
+                <th>Días activos</th>
+                <th>Sesiones</th>
+                <th>Perm. prom.</th>
+                <th>Comidas</th>
+                <th>Fotos IA</th>
+                <th>Alta</th>
+              </tr>
+            </thead>
+            <tbody id="usersRetentionTbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    const SUPABASE_URL = "https://awnebrgpbxfrcammoiqe.supabase.co";
+    const SUPABASE_KEY = "sb_publishable_rKaJq-0qEzFW0c6WGBjttg_tRtwA1pO";
+    const USERS_URL = `${SUPABASE_URL}/rest/v1/michufit_users`;
+    const EVENTS_URL = `${SUPABASE_URL}/rest/v1/michufit_analytics_events`;
+
+    const CREATE_TABLE_SQL = `CREATE TABLE IF NOT EXISTS public.michufit_analytics_events (
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  event_date text NOT NULL,
+  event_hour smallint,
+  event_type text NOT NULL,
+  anon_id text NOT NULL,
+  session_id text NOT NULL,
+  user_id text,
+  user_name text,
+  user_role text,
+  device text,
+  source text,
+  screen text,
+  step_idx smallint,
+  duration_sec integer DEFAULT 0,
+  meta jsonb DEFAULT '{}'::jsonb
+);
+CREATE INDEX IF NOT EXISTS idx_mf_an_created ON public.michufit_analytics_events (created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_mf_an_date ON public.michufit_analytics_events (event_date);
+CREATE INDEX IF NOT EXISTS idx_mf_an_type ON public.michufit_analytics_events (event_type);
+ALTER TABLE public.michufit_analytics_events ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "allow_anon_insert_analytics" ON public.michufit_analytics_events;
+DROP POLICY IF EXISTS "allow_anon_select_analytics" ON public.michufit_analytics_events;
+CREATE POLICY "allow_anon_insert_analytics" ON public.michufit_analytics_events FOR INSERT TO anon, authenticated WITH CHECK (true);
+CREATE POLICY "allow_anon_select_analytics" ON public.michufit_analytics_events FOR SELECT TO anon, authenticated USING (true);`;
+
+    const WIZ_STEP_NAMES = [
+      "1. Bienvenida Michu", "2. Nombre", "3. Saludo", "4. Estilo trato",
+      "5. Intro Objetivo", "6. Obj. principal", "7. Metas extra", "8. Intro Hábitos",
+      "9. Comidas/día", "10. Ventana ayuno", "11. Tipo dieta", "12. Alergias",
+      "13. Agua", "14. Intro Cuerpo", "15. Sexo", "16. Edad",
+      "17. Actividad", "18. Altura", "19. Peso actual", "20. Resumen IMC",
+      "21. Peso meta", "22. Ritmo semanal", "23. Confirmación", "24. Calculando IA",
+      "25. Crear Cuenta"
+    ];
+    const TAB_NAMES = {
+      "tab-diary": "📒 Diario",
+      "tab-scanner": "📸 Escáner Foto IA",
+      "tab-progress": "📈 Progreso",
+      "tab-fasting": "⏱️ Ayuno",
+      "tab-report": "📋 Reporte",
+      "tab-calculator": "⚖️ Calculadora TDEE",
+      "tab-admin-coach": "👑 Admin",
+      "modal-menu-ia": "🥗 Menú IA",
+      "splash": "🏠 Portada"
+    };
+
+    const state = {
+      daysRange: 14,
+      excludeAdmin: true,
+      userFilter: "all",
+      eventsTableAvailable: false,
+      events: [],
+      legacySessions: [],
+      legacyWizard: [],
+      users: []
+    };
+
+    function esc(s) {
+      return String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    }
+    function localDateStr(dt = new Date()) {
+      return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}-${String(dt.getDate()).padStart(2, "0")}`;
+    }
+    function fmtDur(sec) {
+      const s = Math.max(0, Math.round(Number(sec) || 0));
+      if (s < 60) return `${s}s`;
+      const m = Math.floor(s / 60), r = s % 60;
+      if (m < 60) return r > 0 ? `${m}m ${r}s` : `${m}m`;
+      return `${Math.floor(m / 60)}h ${m % 60}m`;
+    }
+    function fmtRel(ts) {
+      if (!ts) return "Nunca";
+      const d = Math.max(0, Math.floor((Date.now() - ts) / 1000));
+      if (d < 90) return "Ahora mismo";
+      if (d < 3600) return `Hace ${Math.floor(d / 60)} min`;
+      if (d < 86400) return `Hace ${Math.floor(d / 3600)} h`;
+      const days = Math.floor(d / 86400);
+      return days === 1 ? "Hace 1 día" : `Hace ${days} días`;
+    }
+
+    async function verifySuperAdminWebAccess() {
+      // Bloquear acceso en App Android WebView (exclusivo Web Admin)
+      if (window.MichuAndroidHealth && typeof window.MichuAndroidHealth.requestAndReadTodayHealth === "function") {
+        return false;
+      }
+      try {
+        const tok = (localStorage.getItem("michufit_auth_token") || "").trim();
+        const cachedRaw = localStorage.getItem("michufit_cached_user_info");
+        if (!tok || !cachedRaw) return false;
+        const cached = JSON.parse(cachedRaw);
+        if (!cached || cached.role !== "superadmin") return false;
+        const r = await fetch(`${USERS_URL}?id=eq.${encodeURIComponent(cached.id || "u-owner")}&select=id,role,status`, {
+          headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}`, "Cache-Control": "no-store" }
+        });
+        if (!r.ok) return false;
+        const rows = await r.json();
+        return Boolean(rows?.[0] && rows[0].role === "superadmin");
+      } catch (_) {
+        return false;
+      }
+    }
+
+    async function loadAllAnalyticsData() {
+      const badge = document.getElementById("dataSourceBadge");
+      if (badge) badge.textContent = "⏳ Actualizando datos desde Supabase...";
+
+      // 1. Leer usuarios + filas legacy de analytics
+      const uRes = await fetch(`${USERS_URL}?select=id,name,email,role,status,updated_at,user_doc`, {
+        headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}`, "Cache-Control": "no-store" }
+      });
+      const uRows = uRes.ok ? await uRes.json() : [];
+      state.legacySessions = (uRows.find(r => r.id === "sys-analytics-sessions")?.user_doc?.sessions) || [];
+      state.legacyWizard = (uRows.find(r => r.id === "sys-analytics-wizard")?.user_doc?.attempts) || [];
+      state.users = uRows.filter(r =>
+        r.role !== "system" && r.status !== "system_catalog" &&
+        !String(r.id || "").startsWith("sys-") && !String(r.id || "").startsWith("gh-")
+      );
+
+      // 2. Leer tabla dedicada INSERT-only michufit_analytics_events (últimos 5000 eventos)
+      try {
+        const evRes = await fetch(`${EVENTS_URL}?select=*&order=created_at.desc&limit=5000`, {
+          headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}`, "Cache-Control": "no-store" }
+        });
+        if (evRes.ok) {
+          state.eventsTableAvailable = true;
+          state.events = await evRes.json();
+        } else {
+          state.eventsTableAvailable = false;
+          state.events = [];
+        }
+      } catch (_) {
+        state.eventsTableAvailable = false;
+        state.events = [];
+      }
+
+      const sqlBanner = document.getElementById("sqlSetupBanner");
+      if (sqlBanner) {
+        sqlBanner.style.display = state.eventsTableAvailable ? "none" : "flex";
+        document.getElementById("sqlPreviewBox").textContent = CREATE_TABLE_SQL;
+      }
+      if (badge) {
+        badge.textContent = state.eventsTableAvailable
+          ? `🟢 Conectado a tabla dedicada michufit_analytics_events (${state.events.length.toLocaleString("es-AR")} eventos) • Actualizado ${new Date().toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit" })}`
+          : `🟡 Modo transición (filas de sistema: ${state.legacySessions.length} sesiones) • Creá la tabla SQL arriba para tracking completo`;
+      }
+      renderAll();
+    }
+
+    function buildUnifiedDataset() {
+      const cutoffMs = state.daysRange >= 900 ? 0 : (Date.now() - state.daysRange * 86400000);
+      const isExcludedUser = (uid, role) => {
+        if (!state.excludeAdmin) return false;
+        return uid === "u-owner" || role === "superadmin" || uid === "u-google-play-demo" || uid === "u-demouser2026";
+      };
+
+      // Construir sesiones unificadas a partir de events + legacySessions
+      const sessionsById = new Map();
+      const visitsByAnon = new Map(); // anon_id -> { firstTs, dates: Set, source, device, convertedUid }
+      const wizardById = new Map();
+      const hourCounts = new Array(24).fill(0);
+      const sourceCounts = {};
+      const featureCounts = { meals: 0, photos: 0, steps: 0, menuAi: 0, fasting: 0, vitD: 0, water: 0 };
+      const featureUsers = { meals: new Set(), photos: new Set(), steps: new Set(), menuAi: new Set(), fasting: new Set(), vitD: new Set(), water: new Set() };
+      const tabSecs = {};
+
+      // Pre-indexar IDs presentes en la tabla dedicada para evitar doble conteo con snapshots legacy
+      const eventSessionIds = new Set();
+      const eventWizardIds = new Set();
+      const pageVisitSessions = new Set();
+      for (const ev of state.events) {
+        if (ev.session_id) eventSessionIds.add(ev.session_id);
+        if (ev.event_type === "page_visit" && ev.session_id) pageVisitSessions.add(ev.session_id);
+        if (String(ev.event_type || "").startsWith("wizard_") && ev.meta && ev.meta.wid) {
+          eventWizardIds.add(ev.meta.wid);
+        }
+      }
+
+      // A) Ingestar legacySessions (solo sesiones que no existan ya en michufit_analytics_events)
+      for (const s of state.legacySessions) {
+        if (!s || !s.sid || eventSessionIds.has(s.sid)) continue;
+        const ts = Number(s.lastActiveAt || s.startedAt || 0);
+        if (cutoffMs && ts < cutoffMs) continue;
+        if (isExcludedUser(s.uid, s.role)) continue;
+        sessionsById.set(s.sid, {
+          sid: s.sid,
+          anonId: s.uid || s.sid,
+          uid: s.uid || "",
+          userName: s.userName || "Usuario",
+          role: s.role || "patient",
+          device: s.device || "PC / Web",
+          source: "direct",
+          date: s.date || localDateStr(new Date(ts)),
+          ts,
+          durationSec: Number(s.durationSec) || 0,
+          meals: Number(s.actions?.meals) || 0,
+          photos: Number(s.actions?.photos) || 0,
+          steps: Number(s.actions?.steps) || 0,
+          menuAi: Number(s.actions?.menuAi) || 0
+        });
+        const hr = new Date(Number(s.startedAt || ts)).getHours();
+        if (hr >= 0 && hr < 24) hourCounts[hr]++;
+        Object.entries(s.tabs || {}).forEach(([k, v]) => { tabSecs[k] = (tabSecs[k] || 0) + (Number(v) || 0); });
+        ["meals", "photos", "steps", "menuAi"].forEach(k => {
+          const val = Number(s.actions?.[k]) || 0;
+          if (val > 0) {
+            featureCounts[k] += val;
+            if (s.uid) featureUsers[k].add(s.uid);
+          }
+        });
+      }
+
+      for (const w of state.legacyWizard) {
+        if (!w || !w.wid || eventWizardIds.has(w.wid)) continue;
+        const ts = Number(w.updatedAt || w.startedAt || 0);
+        if (cutoffMs && ts < cutoffMs) continue;
+        wizardById.set(w.wid, {
+          wid: w.wid,
+          date: w.date || localDateStr(new Date(ts)),
+          device: w.device || "Web",
+          maxStepIdx: Number(w.maxStepIdx) || 0,
+          skips: Number(w.skips) || 0,
+          durationSec: Number(w.durationSec) || 0,
+          completed: Boolean(w.completed),
+          nameHint: w.nameHint || "Visitante",
+          ts
+        });
+      }
+
+      // B) Ingestar eventos de tabla dedicada michufit_analytics_events
+      for (const ev of state.events) {
+        const ts = new Date(ev.created_at).getTime();
+        if (cutoffMs && ts < cutoffMs) continue;
+        if (ev.user_id && isExcludedUser(ev.user_id, ev.user_role)) continue;
+
+        const anon = ev.anon_id || ev.user_id || ev.session_id;
+        const src = ev.source || "direct";
+        const dev = ev.device || "PC / Web";
+        const dStr = ev.event_date || localDateStr(new Date(ts));
+
+        if (!visitsByAnon.has(anon)) {
+          visitsByAnon.set(anon, { anonId: anon, firstTs: ts, dates: new Set(), source: src, device: dev, uid: ev.user_id || "" });
+        }
+        const vObj = visitsByAnon.get(anon);
+        vObj.dates.add(dStr);
+        if (ev.user_id) vObj.uid = ev.user_id;
+
+        if (ev.event_type === "page_visit" || (ev.event_type === "session_start" && !pageVisitSessions.has(ev.session_id))) {
+          const hr = Number.isInteger(ev.event_hour) ? ev.event_hour : new Date(ts).getHours();
+          if (hr >= 0 && hr < 24) hourCounts[hr]++;
+          sourceCounts[src] = (sourceCounts[src] || 0) + 1;
+        }
+
+        // Sesiones
+        if (ev.session_id) {
+          let sObj = sessionsById.get(ev.session_id);
+          if (!sObj) {
+            sObj = {
+              sid: ev.session_id,
+              anonId: anon,
+              uid: ev.user_id || "",
+              userName: ev.user_name || (ev.user_id ? "Usuario" : "Visitante"),
+              role: ev.user_role || "patient",
+              device: dev,
+              source: src,
+              date: dStr,
+              ts,
+              durationSec: 0,
+              meals: 0, photos: 0, steps: 0, menuAi: 0
+            };
+            sessionsById.set(ev.session_id, sObj);
+          }
+          if (ev.user_id && !sObj.uid) {
+            sObj.uid = ev.user_id;
+            if (ev.user_name) sObj.userName = ev.user_name;
+          }
+          if (ts > sObj.ts) sObj.ts = ts;
+          if (Number(ev.duration_sec) > sObj.durationSec && (ev.event_type === "session_heartbeat" || ev.event_type === "session_end")) {
+            sObj.durationSec = Number(ev.duration_sec);
+          }
+          if (ev.event_type === "tab_view" && ev.screen && Number(ev.duration_sec) > 0) {
+            tabSecs[ev.screen] = (tabSecs[ev.screen] || 0) + Number(ev.duration_sec);
+          }
+          if (ev.event_type === "action" && ev.meta && ev.meta.actionName) {
+            const ak = ev.meta.actionName;
+            if (ak in featureCounts) {
+              featureCounts[ak]++;
+              if (ev.user_id) featureUsers[ak].add(ev.user_id);
+            }
+            if (ak === "meals") sObj.meals++;
+            if (ak === "photos") sObj.photos++;
+            if (ak === "steps") sObj.steps++;
+            if (ak === "menuAi") sObj.menuAi++;
+          }
+        }
+
+        // Wizard
+        if (String(ev.event_type || "").startsWith("wizard_")) {
+          const wid = (ev.meta && ev.meta.wid) || ev.session_id;
+          let wObj = wizardById.get(wid);
+          if (!wObj) {
+            wObj = { wid, date: dStr, device: dev, maxStepIdx: 0, skips: 0, durationSec: 0, completed: false, nameHint: "Visitante", ts };
+            wizardById.set(wid, wObj);
+          }
+          if (typeof ev.step_idx === "number" && ev.step_idx > wObj.maxStepIdx) wObj.maxStepIdx = ev.step_idx;
+          if (Number(ev.duration_sec) > wObj.durationSec) wObj.durationSec = Number(ev.duration_sec);
+          if (ev.event_type === "wizard_skip") wObj.skips++;
+          if (ev.event_type === "wizard_complete") wObj.completed = true;
+          if (ev.meta && ev.meta.nameHint) wObj.nameHint = ev.meta.nameHint;
+          if (ts > wObj.ts) wObj.ts = ts;
+        }
+      }
+
+      // Complementar visitsByAnon con sesiones legacy si no existía tabla de eventos
+      for (const s of sessionsById.values()) {
+        if (!visitsByAnon.has(s.anonId)) {
+          visitsByAnon.set(s.anonId, { anonId: s.anonId, firstTs: s.ts, dates: new Set([s.date]), source: s.source, device: s.device, uid: s.uid });
+        } else {
+          visitsByAnon.get(s.anonId).dates.add(s.date);
+        }
+      }
+      if (Object.keys(sourceCounts).length === 0 && sessionsById.size > 0) {
+        sourceCounts["direct / app"] = sessionsById.size;
+      }
+
+      return {
+        sessions: Array.from(sessionsById.values()),
+        visits: Array.from(visitsByAnon.values()),
+        wizards: Array.from(wizardById.values()),
+        hourCounts,
+        sourceCounts,
+        featureCounts,
+        featureUsers,
+        tabSecs
+      };
+    }
+
+    function renderAll() {
+      const ds = buildUnifiedDataset();
+      const todayKey = localDateStr();
+      const cut7Ms = Date.now() - 7 * 86400000;
+
+      const loggedSessions = ds.sessions.filter(s => Boolean(s.uid));
+      const dauUsers = new Set(loggedSessions.filter(s => s.date === todayKey).map(s => s.uid));
+      const wauUsers = new Set(loggedSessions.filter(s => s.ts >= cut7Ms).map(s => s.uid));
+      const periodUsers = new Set(loggedSessions.map(s => s.uid));
+      const stickiness = wauUsers.size > 0 ? Math.round((dauUsers.size / wauUsers.size) * 100) : 0;
+
+      const durs = loggedSessions.map(s => s.durationSec).filter(x => x > 0).sort((a, b) => a - b);
+      const avgDur = durs.length ? Math.round(durs.reduce((a, b) => a + b, 0) / durs.length) : 0;
+      const medDur = durs.length ? durs[Math.floor(durs.length / 2)] : 0;
+
+      const wizTotal = ds.wizards.length;
+      const wizDone = ds.wizards.filter(w => w.completed).length;
+      const wizConv = wizTotal > 0 ? Math.round((wizDone / wizTotal) * 100) : 0;
+
+      // Retención Día 2+ (usuarios con 2 o más fechas distintas con actividad en el rango)
+      const datesByUid = new Map();
+      loggedSessions.forEach(s => {
+        if (!datesByUid.has(s.uid)) datesByUid.set(s.uid, new Set());
+        datesByUid.get(s.uid).add(s.date);
+      });
+      const multiDayUsers = Array.from(datesByUid.values()).filter(set => set.size >= 2).length;
+      const retPct = periodUsers.size > 0 ? Math.round((multiDayUsers / periodUsers.size) * 100) : 0;
+
+      // 1. KPIs
+      document.getElementById("kpiGrid").innerHTML = `
+        <div class="kpi">
+          <span class="kpi-label">👁️ Visitas / Sesiones</span>
+          <span class="kpi-val" style="color:var(--info);">${ds.sessions.length}</span>
+          <span class="kpi-sub">${ds.visits.length} dispositivos únicos</span>
+        </div>
+        <div class="kpi">
+          <span class="kpi-label">👥 Usuarios Activos</span>
+          <span class="kpi-val" style="color:var(--accent);">${dauUsers.size} <span style="font-size:0.95rem;color:var(--text-muted);">hoy / ${periodUsers.size}</span></span>
+          <span class="kpi-sub">WAU (7d): ${wauUsers.size} usuarios</span>
+        </div>
+        <div class="kpi">
+          <span class="kpi-label">⚡ Stickiness (DAU/WAU)</span>
+          <span class="kpi-val">${stickiness}%</span>
+          <span class="kpi-sub">${stickiness >= 40 ? "Excelente hábito diario 🔥" : "Meta ideal fitness: >35%"}</span>
+        </div>
+        <div class="kpi">
+          <span class="kpi-label">⏱️ Permanencia Prom.</span>
+          <span class="kpi-val">${fmtDur(avgDur)}</span>
+          <span class="kpi-sub">Mediana real: ${fmtDur(medDur)} / sesión</span>
+        </div>
+        <div class="kpi">
+          <span class="kpi-label">🧙 Conversión Wizard</span>
+          <span class="kpi-val" style="color:${wizTotal === 0 ? "var(--text-muted)" : (wizConv >= 60 ? "var(--accent)" : "var(--warn)")};">${wizTotal ? wizConv + "%" : "—"}</span>
+          <span class="kpi-sub">${wizDone} completados • ${wizTotal - wizDone} abandonos</span>
+        </div>
+        <div class="kpi">
+          <span class="kpi-label">🔁 Retención Multi-Día</span>
+          <span class="kpi-val" style="color:var(--purple);">${retPct}%</span>
+          <span class="kpi-sub">${multiDayUsers} de ${periodUsers.size} volvieron ≥2 días</span>
+        </div>
+      `;
+
+      // 2. Evolución Diaria (SVG)
+      const numDays = Math.min(30, state.daysRange >= 900 ? 14 : Math.max(7, state.daysRange));
+      const dayKeys = [];
+      for (let i = numDays - 1; i >= 0; i--) {
+        const dt = new Date();
+        dt.setDate(dt.getDate() - i);
+        dayKeys.push(localDateStr(dt));
+      }
+      const dailySeries = dayKeys.map(dk => {
+        const dayS = ds.sessions.filter(s => s.date === dk);
+        const dayU = new Set(dayS.filter(s => s.uid).map(s => s.uid));
+        return { dk, lbl: dk.slice(5).replace("-", "/"), sessions: dayS.length, dau: dayU.size };
+      });
+      const maxVal = Math.max(4, ...dailySeries.map(d => Math.max(d.sessions, d.dau)));
+      const W = 760, H = 205, padL = 32, padR = 12, padT = 16, padB = 26;
+      const plotW = W - padL - padR, plotH = H - padT - padB;
+      const stepX = plotW / Math.max(1, dailySeries.length - 1);
+      const yFor = v => padT + plotH - (v / maxVal) * plotH;
+      const ptsSess = dailySeries.map((d, i) => `${(padL + i * stepX).toFixed(1)},${yFor(d.sessions).toFixed(1)}`).join(" ");
+      const ptsDau = dailySeries.map((d, i) => `${(padL + i * stepX).toFixed(1)},${yFor(d.dau).toFixed(1)}`).join(" ");
+      const labelEvery = dailySeries.length > 15 ? 3 : (dailySeries.length > 10 ? 2 : 1);
+
+      document.getElementById("dailyChartBox").innerHTML = `
+        <svg viewBox="0 0 ${W} ${H}" class="svg-chart">
+          ${[0, 0.25, 0.5, 0.75, 1].map(f => {
+            const y = padT + plotH * (1 - f);
+            const val = Math.round(maxVal * f);
+            return `<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="rgba(255,255,255,0.07)" stroke-width="1"/>
+                    <text x="${padL - 6}" y="${y + 4}" text-anchor="end" fill="#94a3b8" font-size="10">${val}</text>`;
+          }).join("")}
+          <polyline fill="none" stroke="#38bdf8" stroke-width="2.6" stroke-linejoin="round" points="${ptsSess}" />
+          <polyline fill="none" stroke="#14bd8e" stroke-width="3" stroke-linejoin="round" points="${ptsDau}" />
+          ${dailySeries.map((d, i) => {
+            const x = padL + i * stepX;
+            return `
+              <circle cx="${x}" cy="${yFor(d.sessions)}" r="3.5" fill="#38bdf8"><title>${d.lbl}: ${d.sessions} sesiones</title></circle>
+              <circle cx="${x}" cy="${yFor(d.dau)}" r="4" fill="#14bd8e"><title>${d.lbl}: ${d.dau} usuarios activos</title></circle>
+              ${i % labelEvery === 0 ? `<text x="${x}" y="${H - 6}" text-anchor="middle" fill="#94a3b8" font-size="10">${d.lbl}</text>` : ""}
+            `;
+          }).join("")}
+        </svg>
+      `;
+
+      // 3. Embudo End-to-End
+      const filteredRegUsers = state.users.filter(u => !(state.excludeAdmin && (u.id === "u-owner" || u.role === "superadmin" || u.id === "u-google-play-demo")));
+      const usersWithMeals = filteredRegUsers.filter(u => {
+        const days = u.user_doc?.trackerData?.days || {};
+        return Object.values(days).some(d => Array.isArray(d?.meals) && d.meals.length > 0);
+      }).length;
+      const topBase = Math.max(1, ds.visits.length, filteredRegUsers.length);
+      const funnelSteps = [
+        { lbl: "1. Visitas únicas", val: Math.max(ds.visits.length, periodUsers.size), color: "#38bdf8" },
+        { lbl: "2. Inician el Wizard", val: wizTotal, color: "#8b5cf6" },
+        { lbl: "3. Completan Wizard", val: wizDone, color: "#a855f7" },
+        { lbl: "4. Cuentas activas totales", val: filteredRegUsers.length, color: "#0ea5e9" },
+        { lbl: "5. Cargaron ≥1 comida", val: usersWithMeals, color: "#14bd8e" },
+        { lbl: "6. Volvieron ≥2 días (rango)", val: multiDayUsers, color: "#22c55e" }
+      ];
+      document.getElementById("fullFunnelBox").innerHTML = funnelSteps.map(st => {
+        const pct = Math.min(100, Math.round((st.val / topBase) * 100));
+        return `
+          <div class="bar-row">
+            <div class="bar-head">
+              <span style="font-weight:700;">${st.lbl}</span>
+              <span style="color:var(--text-muted);font-weight:800;">${st.val} (${pct}%)</span>
+            </div>
+            <div class="bar-track"><div class="bar-fill" style="width:${pct}%;background:${st.color};"></div></div>
+          </div>
+        `;
+      }).join("");
+
+      // 4. Radiografía 25 pasos del Wizard
+      document.getElementById("wizardHeaderSummary").textContent = `${wizTotal} iniciaron • ${wizDone} completaron (${wizConv}%) • ${wizTotal - wizDone} abandonos`;
+      if (wizTotal === 0) {
+        document.getElementById("wizard25Box").innerHTML = `<div style="font-size:0.84rem;color:var(--text-muted);padding:10px 0;">Todavía no hay intentos nuevos del Wizard en este rango. Apenas alguien toque <strong>Comenzar</strong> en la app o web, acá vas a ver barra por barra los 25 pasos y exactamente dónde se detienen.</div>`;
+      } else {
+        const reachCounts = Array.from({ length: 25 }, (_, idx) => ds.wizards.filter(w => w.maxStepIdx >= idx).length);
+        const dropCounts = Array.from({ length: 25 }, (_, idx) => ds.wizards.filter(w => !w.completed && w.maxStepIdx === idx).length);
+        const topDrops = dropCounts
+          .map((c, idx) => ({ idx, c, name: WIZ_STEP_NAMES[idx] }))
+          .filter(x => x.c > 0)
+          .sort((a, b) => b.c - a.c)
+          .slice(0, 5);
+        document.getElementById("wizard25Box").innerHTML = `
+          <div class="wiz-bars">
+            ${reachCounts.map((cnt, idx) => {
+              const hPct = Math.round((cnt / Math.max(1, wizTotal)) * 100);
+              const isDropHot = dropCounts[idx] > 0;
+              const col = isDropHot ? "#f59e0b" : "#14bd8e";
+              return `
+                <div class="wiz-col" title="${WIZ_STEP_NAMES[idx]}: llegaron ${cnt}/${wizTotal} (${hPct}%) • Abandonaron acá: ${dropCounts[idx]}">
+                  <span style="font-size:0.62rem;color:${isDropHot ? "var(--warn)" : "var(--text-muted)"};font-weight:800;">${cnt}</span>
+                  <div class="wiz-bar" style="height:${Math.max(4, hPct)}%;background:${col};"></div>
+                  <span class="wiz-num">${idx + 1}</span>
+                </div>
+              `;
+            }).join("")}
+          </div>
+          <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:14px;flex-wrap:wrap;margin-top:10px;">
+            <div style="flex:1;min-width:260px;">
+              <strong style="font-size:0.8rem;color:var(--warn);display:block;margin-bottom:6px;">🚨 Pasos con mayor abandono (en naranja arriba):</strong>
+              ${topDrops.length ? topDrops.map(d => `<div style="font-size:0.79rem;padding:2px 0;"><strong>${d.name}</strong> → <span style="color:var(--warn);font-weight:800;">${d.c} abandono${d.c > 1 ? "s" : ""}</span></div>`).join("") : `<span style="font-size:0.79rem;color:var(--accent);font-weight:700;">✅ 0 abandonos registrados en este rango.</span>`}
+            </div>
+            <div style="font-size:0.77rem;color:var(--text-muted);">
+              ⏱️ Tiempo promedio en Wizard: <strong style="color:var(--text);">${fmtDur(ds.wizards.reduce((a, w) => a + w.durationSec, 0) / Math.max(1, wizTotal))}</strong><br/>
+              ⏭️ Total de clics en «Saltar»: <strong style="color:var(--text);">${ds.wizards.reduce((a, w) => a + w.skips, 0)}</strong>
+            </div>
+          </div>
+        `;
+      }
+
+      // 5. Horarios Pico (00h–23h)
+      const maxHr = Math.max(1, ...ds.hourCounts);
+      document.getElementById("hourlyHeatBox").innerHTML = `
+        <div class="heat-grid">
+          ${ds.hourCounts.map((c, hr) => {
+            const intensity = c / maxHr;
+            const bg = c === 0 ? "rgba(255,255,255,0.03)" : `rgba(20, 189, 142, ${(0.14 + intensity * 0.65).toFixed(2)})`;
+            return `
+              <div class="heat-cell" style="background:${bg};" title="${String(hr).padStart(2, "0")}:00 hs → ${c} accesos">
+                <span style="color:var(--text-muted);font-weight:700;">${String(hr).padStart(2, "0")}h</span>
+                <strong style="font-size:0.84rem;color:${c > 0 ? "#fff" : "var(--text-muted)"};">${c}</strong>
+              </div>
+            `;
+          }).join("")}
+        </div>
+      `;
+
+      // 6. Tiempo por Pantalla + Adopción de Módulos
+      const totalTabS = Math.max(1, Object.values(ds.tabSecs).reduce((a, b) => a + b, 0));
+      const sortedTabs = Object.entries(ds.tabSecs).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]);
+      const featRows = [
+        { k: "meals", lbl: "🍽️ Comidas" },
+        { k: "photos", lbl: "📸 Fotos IA" },
+        { k: "menuAi", lbl: "🥗 Menú IA" },
+        { k: "steps", lbl: "👟 Pasos" },
+        { k: "water", lbl: "💧 Agua" },
+        { k: "fasting", lbl: "⏱️ Ayuno" },
+        { k: "vitD", lbl: "☀️ Vit. D" }
+      ];
+      document.getElementById("screensAndFeaturesBox").innerHTML = `
+        <div style="display:flex;flex-wrap:wrap;gap:6px;">
+          ${featRows.map(f => `<span class="chip">${f.lbl}: <strong style="color:var(--accent);">${ds.featureCounts[f.k]}</strong> (${ds.featureUsers[f.k].size} usr)</span>`).join("")}
+        </div>
+        ${sortedTabs.length === 0 ? `<div style="font-size:0.79rem;color:var(--text-muted);">Sin tiempo por pestaña registrado todavía en este rango.</div>` : sortedTabs.map(([k, sec]) => {
+          const pct = Math.round((sec / totalTabS) * 100);
+          return `
+            <div class="bar-row">
+              <div class="bar-head"><span>${TAB_NAMES[k] || esc(k)}</span><span style="color:var(--text-muted);font-weight:700;">${fmtDur(sec)} (${pct}%)</span></div>
+              <div class="bar-track"><div class="bar-fill" style="width:${pct}%;background:var(--accent);"></div></div>
+            </div>
+          `;
+        }).join("")}
+      `;
+
+      // 7. Dispositivos y Orígenes
+      const devMap = {};
+      ds.sessions.forEach(s => { devMap[s.device] = (devMap[s.device] || 0) + 1; });
+      const devTot = Math.max(1, ds.sessions.length);
+      document.getElementById("devicesBox").innerHTML = Object.entries(devMap).sort((a, b) => b[1] - a[1]).map(([d, c]) => {
+        const pct = Math.round((c / devTot) * 100);
+        return `
+          <div class="bar-row">
+            <div class="bar-head"><strong>${esc(d)}</strong><span>${c} sesiones (${pct}%)</span></div>
+            <div class="bar-track"><div class="bar-fill" style="width:${pct}%;background:var(--info);"></div></div>
+          </div>
+        `;
+      }).join("") || `<div style="font-size:0.79rem;color:var(--text-muted);">Sin datos aún.</div>`;
+
+      const srcTot = Math.max(1, Object.values(ds.sourceCounts).reduce((a, b) => a + b, 0));
+      document.getElementById("sourcesBox").innerHTML = Object.entries(ds.sourceCounts).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([src, c]) => {
+        const pct = Math.round((c / srcTot) * 100);
+        return `
+          <div class="bar-row">
+            <div class="bar-head"><strong>${esc(src)}</strong><span>${c} visitas (${pct}%)</span></div>
+            <div class="bar-track"><div class="bar-fill" style="width:${pct}%;background:var(--purple);"></div></div>
+          </div>
+        `;
+      }).join("") || `<div style="font-size:0.79rem;color:var(--text-muted);">Sin datos aún.</div>`;
+
+      // 8. Tabla Semáforo de Usuarios / Testers
+      const sessByUid = new Map();
+      loggedSessions.forEach(s => {
+        if (!sessByUid.has(s.uid)) sessByUid.set(s.uid, []);
+        sessByUid.get(s.uid).push(s);
+      });
+
+      const userSummary = filteredRegUsers.map(u => {
+        const uSess = sessByUid.get(u.id) || [];
+        const daysObj = u.user_doc?.trackerData?.days || {};
+        let totalMeals = 0;
+        let mealDays = 0;
+        Object.values(daysObj).forEach(d => {
+          const cnt = Array.isArray(d?.meals) ? d.meals.length : 0;
+          if (cnt > 0) { mealDays++; totalMeals += cnt; }
+        });
+        const lastSessTs = uSess.reduce((m, x) => Math.max(m, x.ts || 0), 0);
+        const updTs = u.updated_at ? new Date(u.updated_at).getTime() : 0;
+        const lastSeenTs = Math.max(lastSessTs, updTs);
+        const daysSince = lastSeenTs ? Math.floor((Date.now() - lastSeenTs) / 86400000) : 999;
+        const activeDaySet = new Set(uSess.map(x => x.date));
+        const totalSec = uSess.reduce((a, x) => a + (x.durationSec || 0), 0);
+        const avgS = uSess.length ? Math.round(totalSec / uSess.length) : 0;
+        const photosCnt = uSess.reduce((a, x) => a + (x.photos || 0), 0);
+        const latestDev = uSess.sort((a, b) => b.ts - a.ts)[0]?.device || "—";
+
+        let tier = "active";
+        if (daysSince >= 6 || totalMeals === 0) tier = "risk";
+        else if (daysSince >= 3) tier = "warn";
+
+        return {
+          name: u.user_doc?.trackerData?.profile?.name || u.name || "Usuario",
+          email: u.email || u.username || "",
+          role: u.role || "patient",
+          device: latestDev,
+          lastSeenTs,
+          daysSince,
+          activeDays: Math.max(activeDaySet.size, mealDays),
+          sessions: uSess.length,
+          avgSec: avgS,
+          meals: totalMeals,
+          photos: photosCnt,
+          createdAt: u.user_doc?.createdAt || "—",
+          tier
+        };
+      }).filter(r => state.userFilter === "all" || r.tier === state.userFilter)
+        .sort((a, b) => b.lastSeenTs - a.lastSeenTs);
+
+      document.getElementById("usersRetentionTbody").innerHTML = userSummary.map(u => {
+        const dotColor = u.tier === "active" ? "#14bd8e" : (u.tier === "warn" ? "#f59e0b" : "#ef4444");
+        const stLabel = u.tier === "active" ? "Activo" : (u.tier === "warn" ? "Alerta" : (u.meals === 0 ? "0 comidas" : "Inactivo"));
+        return `
+          <tr>
+            <td><span class="status-dot" style="background:${dotColor};"></span><strong>${stLabel}</strong></td>
+            <td><strong>${esc(u.name)}</strong><div style="font-size:0.71rem;color:var(--text-muted);">${esc(u.email)}</div></td>
+            <td><span class="chip">${esc(u.device)}</span></td>
+            <td style="color:${dotColor};font-weight:700;">${fmtRel(u.lastSeenTs)}</td>
+            <td><strong>${u.activeDays}d</strong></td>
+            <td>${u.sessions}</td>
+            <td>${u.sessions ? fmtDur(u.avgSec) : "—"}</td>
+            <td><strong>${u.meals}</strong></td>
+            <td>${u.photos}</td>
+            <td style="color:var(--text-muted);font-size:0.73rem;">${esc(u.createdAt)}</td>
+          </tr>
+        `;
+      }).join("") || `<tr><td colspan="10" style="text-align:center;color:var(--text-muted);padding:18px;">Sin usuarios en este filtro.</td></tr>`;
+    }
+
+    // Bind UI controls
+    document.querySelectorAll("#rangePills [data-days]").forEach(b => {
+      b.addEventListener("click", () => {
+        state.daysRange = Number(b.getAttribute("data-days")) || 14;
+        document.querySelectorAll("#rangePills [data-days]").forEach(x => x.classList.toggle("active", x === b));
+        renderAll();
+      });
+    });
+    document.querySelectorAll("#userFilterPills [data-ufilter]").forEach(b => {
+      b.addEventListener("click", () => {
+        state.userFilter = b.getAttribute("data-ufilter") || "all";
+        document.querySelectorAll("#userFilterPills [data-ufilter]").forEach(x => x.classList.toggle("active", x === b));
+        renderAll();
+      });
+    });
+    document.getElementById("chkExcludeAdmin").addEventListener("change", (e) => {
+      state.excludeAdmin = e.target.checked;
+      renderAll();
+    });
+    document.getElementById("btnRefresh").addEventListener("click", () => loadAllAnalyticsData());
+    document.getElementById("btnCopyTableSql").addEventListener("click", () => {
+      navigator.clipboard.writeText(CREATE_TABLE_SQL);
+      const b = document.getElementById("btnCopyTableSql");
+      b.textContent = "✅ ¡SQL copiado!";
+      setTimeout(() => { b.textContent = "📋 Copiar SQL para Supabase"; }, 2500);
+    });
+    document.getElementById("btnExportCsv").addEventListener("click", () => {
+      const ds = buildUnifiedDataset();
+      const escCsv = v => `"${String(v ?? "").replace(/"/g, '""')}"`;
+      const header = "Fecha,Tipo,Usuario,Dispositivo,Origen,Duracion_Seg,Comidas,Fotos_IA,Pasos,Paso_Max_Wizard,Estado_Wizard\n";
+      const rows = [
+        ...ds.sessions.map(s => [s.date, "SESION", s.userName, s.device, s.source, s.durationSec, s.meals, s.photos, s.steps, "", ""].map(escCsv).join(",")),
+        ...ds.wizards.map(w => [w.date, "WIZARD", w.nameHint, w.device, "", w.durationSec, "", "", "", `${w.maxStepIdx + 1}/25 (${WIZ_STEP_NAMES[w.maxStepIdx] || ""})`, w.completed ? "COMPLETADO" : "ABANDONADO"].map(escCsv).join(","))
+      ].join("\n");
+      const blob = new Blob(["\uFEFF" + header + rows], { type: "text/csv;charset=utf-8;" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = `michufit_analytics_pro_${localDateStr()}.csv`;
+      a.click();
+    });
+
+    (async function boot() {
+      const ok = await verifySuperAdminWebAccess();
+      if (!ok) {
+        document.getElementById("lockedContainer").style.display = "flex";
+        return;
+      }
+      document.getElementById("dashboardApp").style.display = "flex";
+      await loadAllAnalyticsData();
+    })();
+  </script>
+</body>
+</html>
