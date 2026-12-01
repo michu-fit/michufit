@@ -3888,6 +3888,33 @@
         </div>
       </div>
 
+      <!-- Panel de Analítica de Uso, Accesos, Permanencia y Embudo del Wizard (Solo Super-Admin) -->
+      <div class="card" id="adminProductAnalyticsCard" style="display:none;margin-bottom:18px;border:1.5px solid rgba(56,189,248,0.42);">
+        <div class="card-header" style="margin-bottom:10px;align-items:center;flex-wrap:wrap;gap:8px;">
+          <div>
+            <div class="card-title">📈 Analítica de Accesos, Permanencia y Embudo del Wizard</div>
+            <small style="color:var(--text-muted);font-size:0.76rem;">
+              Monitoreo propio en tiempo real (100% privado en tu Supabase, sin cookies de terceros)
+            </small>
+          </div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+            <div id="analyticsRangeBtns" style="display:inline-flex;gap:4px;">
+              <button type="button" class="btn btn-sm" data-an-days="1" style="padding:4px 8px;font-size:0.72rem;">Hoy</button>
+              <button type="button" class="btn btn-sm" data-an-days="7" style="padding:4px 8px;font-size:0.72rem;">7d</button>
+              <button type="button" class="btn btn-sm btn-primary" data-an-days="14" style="padding:4px 8px;font-size:0.72rem;">14d</button>
+              <button type="button" class="btn btn-sm" data-an-days="999" style="padding:4px 8px;font-size:0.72rem;">Todo</button>
+            </div>
+            <label style="display:inline-flex;align-items:center;gap:5px;font-size:0.72rem;color:var(--text-muted);cursor:pointer;padding:4px 8px;border-radius:8px;border:1px solid var(--border);background:var(--bg-card);">
+              <input type="checkbox" id="chkAnalyticsExcludeAdmin" checked style="margin:0;" />
+              Ocultar Admin
+            </label>
+            <button type="button" class="btn btn-sm" id="btnRefreshAnalyticsNow" style="padding:4px 8px;font-size:0.72rem;">🔄</button>
+            <button type="button" class="btn btn-sm" id="btnExportAnalyticsCsv" style="padding:4px 8px;font-size:0.72rem;">📥 CSV</button>
+          </div>
+        </div>
+        <div id="adminProductAnalyticsBody" style="display:flex;flex-direction:column;gap:12px;"></div>
+      </div>
+
       <!-- Bandeja de Sugerencias, Pedidos de Alimentos y Feedback (Solo Super-Admin) -->
       <div class="card" id="adminFeedbackInboxCard" style="display:none;margin-bottom:18px;border:1.5px solid rgba(14,159,119,0.38);">
         <div class="card-header" style="margin-bottom:10px;align-items:center;">
@@ -5227,6 +5254,14 @@
       if (sysFeedbackRow && sysFeedbackRow.user_doc && Array.isArray(sysFeedbackRow.user_doc.items)) {
         window._cachedCloudFeedbackItems = sysFeedbackRow.user_doc.items;
       }
+      const sysAnSessRow = (rows || []).find(r => r.id === "sys-analytics-sessions");
+      if (sysAnSessRow && sysAnSessRow.user_doc && Array.isArray(sysAnSessRow.user_doc.sessions)) {
+        window._cachedAnalyticsSessions = sysAnSessRow.user_doc.sessions;
+      }
+      const sysAnWizRow = (rows || []).find(r => r.id === "sys-analytics-wizard");
+      if (sysAnWizRow && sysAnWizRow.user_doc && Array.isArray(sysAnWizRow.user_doc.attempts)) {
+        window._cachedAnalyticsWizard = sysAnWizRow.user_doc.attempts;
+      }
       const sysAuthCfgRow = (rows || []).find(r => r.id === "sys-auth-config");
       if (sysAuthCfgRow && sysAuthCfgRow.user_doc) {
         window._michuSysAuthDoc = { ...sysAuthCfgRow.user_doc };
@@ -5244,7 +5279,7 @@
         }
       }
       const mapped = (rows || [])
-        .filter(r => r.id !== "sys-food-catalog" && r.id !== "sys-churn-stats" && r.id !== "sys-auth-config" && !String(r.id || "").startsWith("gh-") && r.status !== "system_catalog" && r.role !== "system")
+        .filter(r => r.id !== "sys-food-catalog" && r.id !== "sys-churn-stats" && r.id !== "sys-auth-config" && r.id !== "sys-analytics-sessions" && r.id !== "sys-analytics-wizard" && !String(r.id || "").startsWith("gh-") && r.status !== "system_catalog" && r.role !== "system")
         .map(r => {
           const doc = r.user_doc || {};
           doc.id = r.id || doc.id;
@@ -15915,6 +15950,11 @@
         }
       }
 
+      // Renderizar Panel Propio de Analítica de Uso, Permanencia y Embudo del Wizard (Super-Admin)
+      if (window.MichuAnalytics && typeof window.MichuAnalytics.renderAdminDashboard === "function") {
+        window.MichuAnalytics.renderAdminDashboard(isSuper);
+      }
+
       // Renderizar Estadísticas de Bajas (Churn Analytics) para el Super-Admin
       const churnCard = document.getElementById("adminChurnAnalyticsCard");
       const churnBody = document.getElementById("adminChurnAnalyticsBody");
@@ -16943,6 +16983,9 @@ function doPost(e) {
         closeModal("modalAuthOverlay");
         renderAll();
         loadFromServer();
+        if (window.MichuAnalytics && typeof window.MichuAnalytics.onSessionActive === "function") {
+          window.MichuAnalytics.onSessionActive(currentUserInfo);
+        }
 
         const savedBio = getSavedBiometricCred();
         const bioPromptDismissed = localStorage.getItem("michufit_bio_prompt_offered_" + (currentUserInfo?.id || ""));
@@ -18432,6 +18475,9 @@ Respondé en español rioplatense ("vos"), en 2 a 3 oraciones cortas y contunden
         showAuthAlert("");
         const scr = BP_SCREENS[bpState.stepIdx] || BP_SCREENS[0];
         updateBpTopProgress(scr);
+        if (window.MichuAnalytics && typeof window.MichuAnalytics.trackWizardStep === "function") {
+          window.MichuAnalytics.trackWizardStep(bpState.stepIdx, scr.id, scr.seg, (bpState.userName || "").trim());
+        }
 
         const mascotHeader = document.getElementById("bpWizMascotHeader");
         const mascotMiniSvg = document.getElementById("bpWizMascotMiniSvg");
@@ -19821,6 +19867,9 @@ Respondé en español rioplatense ("vos"), en 2 a 3 oraciones cortas y contunden
           }
           try {
             await exchangeGoogleAccessTokenForSession(window._preverifiedGoogleSignup.accessToken, payload, "force_create");
+            if (window.MichuAnalytics && typeof window.MichuAnalytics.markWizardCompleted === "function") {
+              window.MichuAnalytics.markWizardCompleted("google");
+            }
           } finally {
             bpRegSubmitting = false;
             if (nextBtn) {
@@ -19864,8 +19913,14 @@ Respondé en español rioplatense ("vos"), en 2 a 3 oraciones cortas y contunden
             return;
           }
           if (data.requiresEmailOtp) {
+            if (window.MichuAnalytics && typeof window.MichuAnalytics.markWizardCompleted === "function") {
+              window.MichuAnalytics.markWizardCompleted("email_otp");
+            }
             openOtpVerificationFlow(data.email || payload.email, "verify", "register");
             return;
+          }
+          if (window.MichuAnalytics && typeof window.MichuAnalytics.markWizardCompleted === "function") {
+            window.MichuAnalytics.markWizardCompleted("email");
           }
           completeSessionLoginFromData(data);
         } catch (err) {
@@ -19915,12 +19970,19 @@ Respondé en español rioplatense ("vos"), en 2 a 3 oraciones cortas y contunden
           bpState.stepIdx--;
           renderBpWizardScreen();
         } else {
+          if (window.MichuAnalytics && typeof window.MichuAnalytics.markWizardAbandoned === "function") {
+            window.MichuAnalytics.markWizardAbandoned("back_to_splash");
+          }
           showAuthModal("login");
         }
       });
 
       document.getElementById("bpWizSkipBtn")?.addEventListener("click", () => {
         if (bpState.stepIdx < BP_SCREENS.length - 1) {
+          if (window.MichuAnalytics && typeof window.MichuAnalytics.trackWizardSkip === "function") {
+            const curScr = BP_SCREENS[bpState.stepIdx];
+            window.MichuAnalytics.trackWizardSkip(bpState.stepIdx, curScr ? curScr.id : "");
+          }
           bpNavDir = "next";
           bpState.stepIdx++;
           renderBpWizardScreen();
@@ -26106,6 +26168,796 @@ Respondé en español rioplatense ("vos"), en 2 a 3 oraciones cortas y contunden
               window.openFeedbackRatingModal("gate");
             }
           }, 4200);
+        }
+      };
+    })();
+
+    // =========================================================================
+    // MOTOR PROPIO DE ANALÍTICA: ACCESOS, PERMANENCIA Y EMBUDO DEL WIZARD (OPCIÓN 1)
+    // =========================================================================
+    (function setupMichuOwnAnalytics() {
+      const WIZ_STEP_LABELS = {
+        intro_mascot: "1. Bienvenida Michu",
+        user_name: "2. Nombre del usuario",
+        fav_human: "3. Saludo personalizado",
+        talk_style: "4. Estilo de trato",
+        sec1_intro: "5. Intro Bloque 1 (Objetivo)",
+        main_goal: "6. Objetivo principal",
+        extra_goals: "7. Metas adicionales",
+        sec2_intro: "8. Intro Bloque 2 (Hábitos)",
+        meals_per_day: "9. Comidas por día",
+        eating_window: "10. Ventana horaria / Ayuno",
+        diet_type: "11. Tipo de alimentación",
+        allergies: "12. Alergias e intolerancias",
+        water_habit: "13. Hábito de agua",
+        sec3_intro: "14. Intro Bloque 3 (Cuerpo)",
+        gender: "15. Sexo biológico",
+        age: "16. Edad (ruleta)",
+        activity_level: "17. Nivel de actividad",
+        height: "18. Altura (ruleta)",
+        weight: "19. Peso actual (ruleta)",
+        bmi_summary: "20. Resumen IMC",
+        goal_weight: "21. Peso objetivo (ruleta)",
+        goal_speed: "22. Ritmo semanal",
+        realistic_celebration: "23. Confirmación realista",
+        building_plan: "24. Calculando plan IA",
+        plan_ready: "25. Crear cuenta (Email / Google)"
+      };
+
+      const TAB_LABELS = {
+        "tab-diary": "📒 Diario",
+        "tab-scanner": "📸 Escáner Foto IA",
+        "tab-progress": "📈 Progreso",
+        "tab-fasting": "⏱️ Ayuno",
+        "tab-report": "📋 Reporte",
+        "tab-admin-coach": "👑 Admin / Coach",
+        "modal-menu-ia": "🥗 Menú IA"
+      };
+
+      function detectDevicePlatform() {
+        if (window.MichuAndroidHealth && typeof window.MichuAndroidHealth.requestAndReadTodayHealth === "function") {
+          return "App Android (Play)";
+        }
+        const ua = navigator.userAgent || "";
+        if (/iPhone|iPad|iPod/i.test(ua)) return "iPhone / iOS";
+        if (/Android/i.test(ua)) return "Web Android";
+        return "PC / Web";
+      }
+
+      function localDateStr(dt = new Date()) {
+        return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}-${String(dt.getDate()).padStart(2, "0")}`;
+      }
+
+      function fmtDuration(totalSec) {
+        const s = Math.max(0, Math.round(Number(totalSec) || 0));
+        if (s < 60) return `${s}s`;
+        const m = Math.floor(s / 60);
+        const remS = s % 60;
+        if (m < 60) return remS > 0 ? `${m}m ${remS}s` : `${m}m`;
+        const h = Math.floor(m / 60);
+        return `${h}h ${m % 60}m`;
+      }
+
+      function fmtRelativeTime(ts) {
+        if (!ts) return "Sin datos";
+        const diffSec = Math.max(0, Math.floor((Date.now() - ts) / 1000));
+        if (diffSec < 90) return "Ahora mismo";
+        if (diffSec < 3600) return `Hace ${Math.floor(diffSec / 60)} min`;
+        if (diffSec < 86400) return `Hace ${Math.floor(diffSec / 3600)} h`;
+        const days = Math.floor(diffSec / 86400);
+        return days === 1 ? "Hace 1 día" : `Hace ${days} días`;
+      }
+
+      const sessionState = {
+        sid: "s-" + Date.now() + "-" + Math.random().toString(36).slice(2, 7),
+        uid: "",
+        userName: "",
+        role: "patient",
+        device: detectDevicePlatform(),
+        date: localDateStr(),
+        startedAt: Date.now(),
+        lastActiveAt: Date.now(),
+        durationSec: 0,
+        activeTab: "tab-diary",
+        tabs: { "tab-diary": 0 },
+        actions: { meals: 0, photos: 0, steps: 0, menuAi: 0 },
+        lastTickMs: Date.now(),
+        lastFlushMs: 0,
+        flushing: false
+      };
+
+      const wizState = {
+        wid: "",
+        date: localDateStr(),
+        device: detectDevicePlatform(),
+        startedAt: 0,
+        updatedAt: 0,
+        durationSec: 0,
+        maxStepIdx: -1,
+        maxStepId: "",
+        lastStepIdx: -1,
+        lastStepId: "",
+        maxSeg: 0,
+        skips: 0,
+        completed: false,
+        completedVia: "",
+        abandonedReason: "",
+        nameHint: "",
+        dirty: false,
+        flushTimer: null,
+        flushing: false
+      };
+
+      function accumulateActiveSeconds() {
+        const now = Date.now();
+        if (document.visibilityState === "visible") {
+          const deltaSec = Math.min(120, Math.max(0, Math.round((now - sessionState.lastTickMs) / 1000)));
+          if (deltaSec > 0 && sessionState.uid) {
+            sessionState.durationSec += deltaSec;
+            const tKey = sessionState.activeTab || "tab-diary";
+            sessionState.tabs[tKey] = (sessionState.tabs[tKey] || 0) + deltaSec;
+            sessionState.lastActiveAt = now;
+          }
+        }
+        sessionState.lastTickMs = now;
+      }
+
+      async function flushSessionAnalytics(force = false, useKeepalive = false) {
+        accumulateActiveSeconds();
+        if (!sessionState.uid) {
+          if (currentUserInfo && currentUserInfo.id) {
+            sessionState.uid = String(currentUserInfo.id);
+            sessionState.userName = String(currentUserInfo.name || "Usuario");
+            sessionState.role = String(currentUserInfo.role || "patient");
+          } else {
+            return;
+          }
+        }
+        const now = Date.now();
+        if (!force && now - sessionState.lastFlushMs < 20000) return;
+        if (sessionState.flushing && !useKeepalive) return;
+        sessionState.flushing = true;
+        sessionState.lastFlushMs = now;
+
+        const snapshot = {
+          sid: sessionState.sid,
+          uid: sessionState.uid,
+          userName: sessionState.userName,
+          role: sessionState.role,
+          device: sessionState.device,
+          date: sessionState.date,
+          startedAt: sessionState.startedAt,
+          lastActiveAt: now,
+          durationSec: Math.max(1, sessionState.durationSec),
+          tabs: { ...sessionState.tabs },
+          actions: { ...sessionState.actions }
+        };
+
+        try {
+          let list = Array.isArray(window._cachedAnalyticsSessions) ? [...window._cachedAnalyticsSessions] : [];
+          if (!useKeepalive) {
+            try {
+              const rGet = await sbFetchWithTimeout(`${SUPABASE_TABLE_URL}?id=eq.sys-analytics-sessions&select=user_doc`, {
+                headers: { "apikey": SUPABASE_KEY, "Authorization": `Bearer ${SUPABASE_KEY}`, "Cache-Control": "no-store" }
+              }, 8000);
+              if (rGet.ok) {
+                const arr = await rGet.json();
+                if (arr?.[0]?.user_doc && Array.isArray(arr[0].user_doc.sessions)) {
+                  list = arr[0].user_doc.sessions;
+                }
+              }
+            } catch (_) {}
+          }
+          const idx = list.findIndex(x => x && x.sid === snapshot.sid);
+          if (idx >= 0) list[idx] = snapshot;
+          else list.unshift(snapshot);
+          const trimmed = list.slice(0, 600);
+          window._cachedAnalyticsSessions = trimmed;
+
+          const row = {
+            id: "sys-analytics-sessions",
+            username: "_sys_analytics_sessions",
+            email: "analytics@michufit.system",
+            name: "Analítica de Sesiones y Permanencia",
+            role: "system",
+            status: "system_catalog",
+            user_doc: { id: "sys-analytics-sessions", sessions: trimmed },
+            updated_at: new Date().toISOString()
+          };
+          await _nativeFetch(SUPABASE_TABLE_URL, {
+            method: "POST",
+            keepalive: Boolean(useKeepalive),
+            headers: {
+              "apikey": SUPABASE_KEY,
+              "Authorization": `Bearer ${SUPABASE_KEY}`,
+              "Content-Type": "application/json",
+              "Prefer": "resolution=merge-duplicates,return=minimal"
+            },
+            body: JSON.stringify([row])
+          });
+        } catch (_) {
+        } finally {
+          sessionState.flushing = false;
+        }
+      }
+
+      async function flushWizardAnalytics(useKeepalive = false) {
+        if (!wizState.wid || wizState.maxStepIdx < 0) return;
+        if (!wizState.dirty && !useKeepalive) return;
+        if (wizState.flushing && !useKeepalive) return;
+        wizState.flushing = true;
+        wizState.dirty = false;
+        const now = Date.now();
+        wizState.updatedAt = now;
+        wizState.durationSec = Math.max(1, Math.round((now - (wizState.startedAt || now)) / 1000));
+
+        const snapshot = {
+          wid: wizState.wid,
+          date: wizState.date,
+          device: wizState.device,
+          startedAt: wizState.startedAt,
+          updatedAt: wizState.updatedAt,
+          durationSec: wizState.durationSec,
+          maxStepIdx: wizState.maxStepIdx,
+          maxStepId: wizState.maxStepId,
+          lastStepIdx: wizState.lastStepIdx,
+          lastStepId: wizState.lastStepId,
+          maxSeg: wizState.maxSeg,
+          skips: wizState.skips,
+          completed: wizState.completed,
+          completedVia: wizState.completedVia,
+          abandonedReason: wizState.abandonedReason,
+          nameHint: wizState.nameHint
+        };
+
+        try {
+          let attempts = Array.isArray(window._cachedAnalyticsWizard) ? [...window._cachedAnalyticsWizard] : [];
+          if (!useKeepalive) {
+            try {
+              const rGet = await sbFetchWithTimeout(`${SUPABASE_TABLE_URL}?id=eq.sys-analytics-wizard&select=user_doc`, {
+                headers: { "apikey": SUPABASE_KEY, "Authorization": `Bearer ${SUPABASE_KEY}`, "Cache-Control": "no-store" }
+              }, 8000);
+              if (rGet.ok) {
+                const arr = await rGet.json();
+                if (arr?.[0]?.user_doc && Array.isArray(arr[0].user_doc.attempts)) {
+                  attempts = arr[0].user_doc.attempts;
+                }
+              }
+            } catch (_) {}
+          }
+          const idx = attempts.findIndex(x => x && x.wid === snapshot.wid);
+          if (idx >= 0) attempts[idx] = snapshot;
+          else attempts.unshift(snapshot);
+          const trimmed = attempts.slice(0, 400);
+          window._cachedAnalyticsWizard = trimmed;
+
+          const row = {
+            id: "sys-analytics-wizard",
+            username: "_sys_analytics_wizard",
+            email: "wizard-analytics@michufit.system",
+            name: "Analítica Embudo Wizard",
+            role: "system",
+            status: "system_catalog",
+            user_doc: { id: "sys-analytics-wizard", attempts: trimmed },
+            updated_at: new Date().toISOString()
+          };
+          await _nativeFetch(SUPABASE_TABLE_URL, {
+            method: "POST",
+            keepalive: Boolean(useKeepalive),
+            headers: {
+              "apikey": SUPABASE_KEY,
+              "Authorization": `Bearer ${SUPABASE_KEY}`,
+              "Content-Type": "application/json",
+              "Prefer": "resolution=merge-duplicates,return=minimal"
+            },
+            body: JSON.stringify([row])
+          });
+        } catch (_) {
+        } finally {
+          wizState.flushing = false;
+        }
+      }
+
+      function scheduleWizardFlush(delayMs = 2400) {
+        if (wizState.flushTimer) clearTimeout(wizState.flushTimer);
+        wizState.flushTimer = setTimeout(() => {
+          wizState.flushTimer = null;
+          flushWizardAnalytics(false);
+        }, delayMs);
+      }
+
+      // Hooks livianos sobre funciones globales sin alterar su lógica original
+      const _prevSwitchTab = window.switchTab;
+      if (typeof _prevSwitchTab === "function") {
+        switchTab = window.switchTab = function (tabId) {
+          accumulateActiveSeconds();
+          sessionState.activeTab = tabId || "tab-diary";
+          _prevSwitchTab(tabId);
+          flushSessionAnalytics(false, false);
+        };
+      }
+
+      const _prevOpenModal = window.openModal;
+      if (typeof _prevOpenModal === "function") {
+        openModal = window.openModal = function (id) {
+          if (id === "modalSuggestedMenu") {
+            accumulateActiveSeconds();
+            sessionState.activeTab = "modal-menu-ia";
+            sessionState.actions.menuAi = (sessionState.actions.menuAi || 0) + 1;
+          }
+          _prevOpenModal(id);
+        };
+      }
+
+      const _prevCloseModal = window.closeModal;
+      if (typeof _prevCloseModal === "function") {
+        closeModal = window.closeModal = function (id) {
+          if (id === "modalSuggestedMenu") {
+            accumulateActiveSeconds();
+            const act = document.querySelector(".tab-panel.active");
+            sessionState.activeTab = (act && act.id) ? act.id : "tab-diary";
+          }
+          _prevCloseModal(id);
+        };
+      }
+
+      if (typeof addFoodItemToDay === "function") {
+        const _origAddFood = addFoodItemToDay;
+        addFoodItemToDay = function (...args) {
+          sessionState.actions.meals = (sessionState.actions.meals || 0) + 1;
+          return _origAddFood.apply(this, args);
+        };
+      }
+
+      if (typeof consumeOnePhotoScanQuota === "function") {
+        const _origPhotoQuota = consumeOnePhotoScanQuota;
+        consumeOnePhotoScanQuota = function (...args) {
+          sessionState.actions.photos = (sessionState.actions.photos || 0) + 1;
+          return _origPhotoQuota.apply(this, args);
+        };
+      }
+
+      if (typeof window.onMichuHealthDataReceived === "function") {
+        const _origHealthCb = window.onMichuHealthDataReceived;
+        window.onMichuHealthDataReceived = function (payload) {
+          try {
+            const p = typeof payload === "string" ? JSON.parse(payload) : payload;
+            if (p && Number(p.steps) >= 50) {
+              sessionState.actions.steps = (sessionState.actions.steps || 0) + 1;
+            }
+          } catch (_) {}
+          return _origHealthCb(payload);
+        };
+      }
+
+      // Heartbeat cada 60s solo mientras la pestaña está visible y activa
+      setInterval(() => {
+        if (document.visibilityState === "visible" && currentUserInfo && currentUserInfo.id) {
+          if (!sessionState.uid) {
+            sessionState.uid = String(currentUserInfo.id);
+            sessionState.userName = String(currentUserInfo.name || "Usuario");
+            sessionState.role = String(currentUserInfo.role || "patient");
+          }
+          flushSessionAnalytics(true, false);
+        }
+      }, 60000);
+
+      // Registrar acceso inicial apenas termina de cargar el usuario autenticado
+      setTimeout(() => {
+        if (currentUserInfo && currentUserInfo.id) {
+          sessionState.uid = String(currentUserInfo.id);
+          sessionState.userName = String(currentUserInfo.name || "Usuario");
+          sessionState.role = String(currentUserInfo.role || "patient");
+          flushSessionAnalytics(true, false);
+        }
+      }, 3200);
+
+      // Al minimizar o cerrar la app, guardar duración exacta y abandono del wizard si estaba a medias
+      document.addEventListener("visibilitychange", () => {
+        if (document.visibilityState === "hidden") {
+          flushSessionAnalytics(true, true);
+          if (wizState.wid && !wizState.completed && wizState.maxStepIdx >= 0) {
+            wizState.abandonedReason = wizState.abandonedReason || "app_hidden";
+            wizState.dirty = true;
+            flushWizardAnalytics(true);
+          }
+        } else {
+          sessionState.lastTickMs = Date.now();
+        }
+      });
+      window.addEventListener("pagehide", () => {
+        flushSessionAnalytics(true, true);
+        if (wizState.wid && !wizState.completed && wizState.maxStepIdx >= 0) {
+          wizState.abandonedReason = wizState.abandonedReason || "page_closed";
+          wizState.dirty = true;
+          flushWizardAnalytics(true);
+        }
+      });
+
+      // --- DASHBOARD VISUAL EN PANEL ADMIN ---
+      let selectedDaysRange = 14;
+
+      async function fetchFreshAnalyticsFromCloud() {
+        try {
+          const r = await sbFetchWithTimeout(
+            `${SUPABASE_TABLE_URL}?id=in.(sys-analytics-sessions,sys-analytics-wizard)&select=id,user_doc`,
+            { headers: { "apikey": SUPABASE_KEY, "Authorization": `Bearer ${SUPABASE_KEY}`, "Cache-Control": "no-store" } },
+            10000
+          );
+          if (r.ok) {
+            const rows = await r.json();
+            const sRow = (rows || []).find(x => x.id === "sys-analytics-sessions");
+            const wRow = (rows || []).find(x => x.id === "sys-analytics-wizard");
+            if (sRow?.user_doc?.sessions) window._cachedAnalyticsSessions = sRow.user_doc.sessions;
+            if (wRow?.user_doc?.attempts) window._cachedAnalyticsWizard = wRow.user_doc.attempts;
+          }
+        } catch (_) {}
+      }
+
+      function renderAdminProductAnalyticsUI(isSuper) {
+        const card = document.getElementById("adminProductAnalyticsCard");
+        const body = document.getElementById("adminProductAnalyticsBody");
+        if (!card || !body) return;
+        card.style.display = isSuper ? "block" : "none";
+        if (!isSuper) return;
+
+        // Bind controls once
+        const rangeWrap = document.getElementById("analyticsRangeBtns");
+        if (rangeWrap && !rangeWrap.dataset.bound) {
+          rangeWrap.dataset.bound = "1";
+          rangeWrap.querySelectorAll("[data-an-days]").forEach(btn => {
+            btn.addEventListener("click", () => {
+              selectedDaysRange = Number(btn.getAttribute("data-an-days")) || 14;
+              rangeWrap.querySelectorAll("[data-an-days]").forEach(b => {
+                b.classList.toggle("btn-primary", Number(b.getAttribute("data-an-days")) === selectedDaysRange);
+              });
+              renderAdminProductAnalyticsUI(true);
+            });
+          });
+        }
+        const chkExAdmin = document.getElementById("chkAnalyticsExcludeAdmin");
+        if (chkExAdmin && !chkExAdmin.dataset.bound) {
+          chkExAdmin.dataset.bound = "1";
+          chkExAdmin.addEventListener("change", () => renderAdminProductAnalyticsUI(true));
+        }
+        const btnRef = document.getElementById("btnRefreshAnalyticsNow");
+        if (btnRef && !btnRef.dataset.bound) {
+          btnRef.dataset.bound = "1";
+          btnRef.addEventListener("click", async () => {
+            btnRef.disabled = true;
+            btnRef.textContent = "⏳";
+            await fetchFreshAnalyticsFromCloud();
+            btnRef.disabled = false;
+            btnRef.textContent = "🔄";
+            renderAdminProductAnalyticsUI(true);
+          });
+        }
+        const btnCsv = document.getElementById("btnExportAnalyticsCsv");
+        if (btnCsv && !btnCsv.dataset.bound) {
+          btnCsv.dataset.bound = "1";
+          btnCsv.addEventListener("click", () => {
+            const allS = Array.isArray(window._cachedAnalyticsSessions) ? window._cachedAnalyticsSessions : [];
+            const allW = Array.isArray(window._cachedAnalyticsWizard) ? window._cachedAnalyticsWizard : [];
+            const header = "Tipo,Fecha,Usuario,Dispositivo,Duracion_Seg,Paso_Max_Wizard,Estado_Wizard,Comidas,FotosIA,Pasos\n";
+            const esc = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+            const lines = [
+              ...allS.map(s => ["SESION", s.date, s.userName, s.device, s.durationSec || 0, "", "", s.actions?.meals || 0, s.actions?.photos || 0, s.actions?.steps || 0].map(esc).join(",")),
+              ...allW.map(w => ["WIZARD", w.date, w.nameHint || "Visitante", w.device, w.durationSec || 0, `${(w.maxStepIdx || 0) + 1}/25 (${WIZ_STEP_LABELS[w.maxStepId] || w.maxStepId})`, w.completed ? "COMPLETADO" : "ABANDONADO", "", "", ""].map(esc).join(","))
+            ].join("\n");
+            const blob = new Blob(["\uFEFF" + header + lines], { type: "text/csv;charset=utf-8;" });
+            const a = document.createElement("a");
+            a.href = URL.createObjectURL(blob);
+            a.download = `michufit_analitica_${localDateStr()}.csv`;
+            a.click();
+          });
+        }
+
+        const excludeAdmin = chkExAdmin ? chkExAdmin.checked : true;
+        const cutoffMs = selectedDaysRange >= 900 ? 0 : (Date.now() - selectedDaysRange * 86400000);
+        const todayKey = localDateStr();
+
+        const rawSessions = Array.isArray(window._cachedAnalyticsSessions) ? window._cachedAnalyticsSessions : [];
+        const sessions = rawSessions.filter(s => {
+          if (!s || !s.uid) return false;
+          if (excludeAdmin && (s.uid === "u-owner" || s.role === "superadmin")) return false;
+          if (cutoffMs && (Number(s.lastActiveAt || s.startedAt || 0) < cutoffMs)) return false;
+          return true;
+        });
+
+        const rawWizard = Array.isArray(window._cachedAnalyticsWizard) ? window._cachedAnalyticsWizard : [];
+        const wizList = rawWizard.filter(w => {
+          if (!w || !w.wid) return false;
+          if (cutoffMs && (Number(w.updatedAt || w.startedAt || 0) < cutoffMs)) return false;
+          return true;
+        });
+
+        // KPIs de sesiones
+        const uniqueUsersPeriod = new Set(sessions.map(s => s.uid));
+        const dauSet = new Set(sessions.filter(s => s.date === todayKey).map(s => s.uid));
+        const totalSessCount = sessions.length;
+        const totalDwellSec = sessions.reduce((acc, s) => acc + (Number(s.durationSec) || 0), 0);
+        const avgDwellSec = totalSessCount > 0 ? Math.round(totalDwellSec / totalSessCount) : 0;
+
+        // Plataformas
+        const devCounts = {};
+        sessions.forEach(s => {
+          const d = s.device || "PC / Web";
+          devCounts[d] = (devCounts[d] || 0) + 1;
+        });
+        const topDevEntry = Object.entries(devCounts).sort((a, b) => b[1] - a[1])[0];
+        const topDevText = topDevEntry ? `${topDevEntry[0]} (${Math.round((topDevEntry[1] / Math.max(1, totalSessCount)) * 100)}%)` : "Sin sesiones aún";
+
+        // Embudo del Wizard
+        const wizStarted = wizList.length;
+        const wizCompleted = wizList.filter(w => w.completed).length;
+        const wizAbandoned = wizList.filter(w => !w.completed).length;
+        const wizConvPct = wizStarted > 0 ? Math.round((wizCompleted / wizStarted) * 100) : 0;
+
+        const WIZ_MILESTONES = [
+          { label: "1. Inician el Wizard", check: w => w.maxStepIdx >= 0, color: "#38bdf8" },
+          { label: "2. Pasan Nombre y Saludo (Paso 4+)", check: w => w.maxStepIdx >= 3, color: "#0ea5e9" },
+          { label: "3. Bloque Hábitos y Dieta (Paso 8+)", check: w => w.maxStepIdx >= 7, color: "#8b5cf6" },
+          { label: "4. Bloque Cuerpo y Peso (Paso 14+)", check: w => w.maxStepIdx >= 13, color: "#a855f7" },
+          { label: "5. Llegan al Plan / Registro (Paso 25)", check: w => w.maxStepIdx >= 24, color: "#f59e0b" },
+          { label: "6. Crean Cuenta ✅", check: w => Boolean(w.completed), color: "#0e9f77" }
+        ];
+
+        // Top pasos exactos de abandono
+        const dropByStep = {};
+        wizList.filter(w => !w.completed).forEach(w => {
+          const sid = w.maxStepId || `step_${w.maxStepIdx}`;
+          if (!dropByStep[sid]) dropByStep[sid] = { stepId: sid, idx: w.maxStepIdx, count: 0, sumSec: 0 };
+          dropByStep[sid].count++;
+          dropByStep[sid].sumSec += (Number(w.durationSec) || 0);
+        });
+        const topDrops = Object.values(dropByStep).sort((a, b) => b.count - a.count || a.idx - b.idx).slice(0, 5);
+
+        // Uso por pantalla y acciones
+        const tabSecs = {};
+        const actTotals = { meals: 0, photos: 0, steps: 0, menuAi: 0 };
+        sessions.forEach(s => {
+          Object.entries(s.tabs || {}).forEach(([k, v]) => {
+            tabSecs[k] = (tabSecs[k] || 0) + (Number(v) || 0);
+          });
+          actTotals.meals += Number(s.actions?.meals || 0);
+          actTotals.photos += Number(s.actions?.photos || 0);
+          actTotals.steps += Number(s.actions?.steps || 0);
+          actTotals.menuAi += Number(s.actions?.menuAi || 0);
+        });
+        const totalTabSec = Math.max(1, Object.values(tabSecs).reduce((a, b) => a + b, 0));
+        const sortedTabs = Object.entries(tabSecs).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]);
+
+        // Tabla de monitoreo por usuario / tester
+        const byUser = {};
+        sessions.forEach(s => {
+          if (!byUser[s.uid]) {
+            byUser[s.uid] = {
+              uid: s.uid,
+              name: s.userName || "Usuario",
+              device: s.device || "Web",
+              sessions: 0,
+              totalSec: 0,
+              meals: 0,
+              photos: 0,
+              lastAt: 0
+            };
+          }
+          const u = byUser[s.uid];
+          u.sessions++;
+          u.totalSec += Number(s.durationSec) || 0;
+          u.meals += Number(s.actions?.meals || 0);
+          u.photos += Number(s.actions?.photos || 0);
+          if ((s.lastActiveAt || 0) > u.lastAt) {
+            u.lastAt = s.lastActiveAt || 0;
+            u.device = s.device || u.device;
+            if (s.userName) u.name = s.userName;
+          }
+        });
+        const userRows = Object.values(byUser).sort((a, b) => b.lastAt - a.lastAt);
+
+        // Detectar usuarios registrados sin sesiones recientes
+        const registeredUsers = (Array.isArray(cachedAdminUsersList) ? cachedAdminUsersList : []).filter(u =>
+          u && u.status === "approved" && !(excludeAdmin && (u.id === "u-owner" || u.role === "superadmin")) && u.id !== "u-google-play-demo"
+        );
+        const inactiveRegistered = registeredUsers.filter(u => !byUser[u.id]);
+
+        body.innerHTML = `
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:8px;">
+            <div style="background:var(--bg-card);border:1px solid var(--border);border-radius:12px;padding:10px 12px;">
+              <div style="font-size:0.68rem;color:var(--text-muted);font-weight:700;text-transform:uppercase;">👥 Activos (Hoy / Período)</div>
+              <div style="font-family:'Outfit',sans-serif;font-size:1.25rem;font-weight:800;color:var(--accent);">${dauSet.size} hoy <span style="font-size:0.86rem;color:var(--text-muted);">/ ${uniqueUsersPeriod.size}</span></div>
+            </div>
+            <div style="background:var(--bg-card);border:1px solid var(--border);border-radius:12px;padding:10px 12px;">
+              <div style="font-size:0.68rem;color:var(--text-muted);font-weight:700;text-transform:uppercase;">⏱️ Permanencia Prom.</div>
+              <div style="font-family:'Outfit',sans-serif;font-size:1.25rem;font-weight:800;color:var(--text);">${fmtDuration(avgDwellSec)} <span style="font-size:0.76rem;color:var(--text-muted);">(${totalSessCount} ses.)</span></div>
+            </div>
+            <div style="background:var(--bg-card);border:1px solid var(--border);border-radius:12px;padding:10px 12px;">
+              <div style="font-size:0.68rem;color:var(--text-muted);font-weight:700;text-transform:uppercase;">🧙 Conversión Wizard</div>
+              <div style="font-family:'Outfit',sans-serif;font-size:1.25rem;font-weight:800;color:${wizStarted === 0 ? "var(--text-muted)" : (wizConvPct >= 60 ? "var(--accent)" : "var(--warn)")};">${wizStarted > 0 ? `${wizConvPct}%` : "—"} <span style="font-size:0.75rem;color:var(--text-muted);">(${wizCompleted}/${wizStarted})</span></div>
+            </div>
+            <div style="background:var(--bg-card);border:1px solid var(--border);border-radius:12px;padding:10px 12px;">
+              <div style="font-size:0.68rem;color:var(--text-muted);font-weight:700;text-transform:uppercase;">📱 Dispositivo #1</div>
+              <div style="font-size:0.82rem;font-weight:800;color:var(--text);margin-top:4px;line-height:1.25;">${escapeHtml(topDevText)}</div>
+            </div>
+          </div>
+
+          <!-- EMBUDO DEL WIZARD -->
+          <div style="background:var(--bg-card);border:1px solid var(--border);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:8px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;">
+              <strong style="font-size:0.84rem;color:var(--text);">🧙 Embudo del Wizard de Registro (¿Lo completan o abandonan?)</strong>
+              <span style="font-size:0.73rem;font-weight:800;color:${wizAbandoned > 0 ? "var(--warn)" : "var(--accent)"};">
+                ${wizStarted} iniciaron • ${wizCompleted} crearon cuenta • ${wizAbandoned} abandonos
+              </span>
+            </div>
+            ${wizStarted === 0 ? `
+              <div style="font-size:0.78rem;color:var(--text-muted);padding:6px 0;">
+                📡 Radar del Wizard activado. A partir de ahora, cada persona nueva que toque «Comenzar» aparecerá acá indicando hasta qué paso llegó, cuánto tardó y dónde abandonó.
+              </div>
+            ` : `
+              <div style="display:flex;flex-direction:column;gap:6px;">
+                ${WIZ_MILESTONES.map(ms => {
+                  const cnt = wizList.filter(ms.check).length;
+                  const pct = Math.round((cnt / Math.max(1, wizStarted)) * 100);
+                  return `
+                    <div>
+                      <div style="display:flex;justify-content:space-between;font-size:0.75rem;margin-bottom:2px;">
+                        <span style="font-weight:700;color:var(--text);">${ms.label}</span>
+                        <span style="font-weight:800;color:var(--text-muted);">${cnt} (${pct}%)</span>
+                      </div>
+                      <div style="height:7px;border-radius:999px;background:var(--border);overflow:hidden;">
+                        <div style="width:${pct}%;height:100%;background:${ms.color};border-radius:999px;"></div>
+                      </div>
+                    </div>
+                  `;
+                }).join("")}
+              </div>
+              ${topDrops.length > 0 ? `
+                <div style="margin-top:4px;padding:9px 11px;border-radius:10px;background:var(--warn-soft);border:1px solid rgba(245,158,11,0.35);">
+                  <strong style="font-size:0.76rem;color:var(--warn);display:block;margin-bottom:5px;">🚨 Pasos exactos donde más abandonaron el Wizard:</strong>
+                  ${topDrops.map(d => `
+                    <div style="display:flex;justify-content:space-between;font-size:0.75rem;padding:2px 0;gap:8px;">
+                      <span style="color:var(--text);font-weight:700;">${escapeHtml(WIZ_STEP_LABELS[d.stepId] || d.stepId)}</span>
+                      <span style="color:var(--warn);font-weight:800;white-space:nowrap;">${d.count} abandono${d.count > 1 ? "s" : ""} (prom. ${fmtDuration(d.sumSec / d.count)})</span>
+                    </div>
+                  `).join("")}
+                </div>
+              ` : `<div style="font-size:0.76rem;color:var(--accent);font-weight:700;">🎉 0 abandonos en este período: todos los que iniciaron el Wizard terminaron creando cuenta.</div>`}
+            `}
+          </div>
+
+          <!-- USO POR PANTALLA Y ACCIONES -->
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px;">
+            <div style="background:var(--bg-card);border:1px solid var(--border);border-radius:12px;padding:11px 13px;display:flex;flex-direction:column;gap:7px;">
+              <strong style="font-size:0.81rem;color:var(--text);">📲 Tiempo por Pantalla</strong>
+              ${sortedTabs.length === 0 ? `<div style="font-size:0.76rem;color:var(--text-muted);">Se irá llenando a medida que tus usuarios naveguen la app.</div>` : sortedTabs.map(([tk, sec]) => {
+                const pct = Math.round((sec / totalTabSec) * 100);
+                return `
+                  <div>
+                    <div style="display:flex;justify-content:space-between;font-size:0.74rem;margin-bottom:2px;">
+                      <span style="font-weight:700;">${TAB_LABELS[tk] || tk}</span>
+                      <span style="color:var(--text-muted);font-weight:700;">${fmtDuration(sec)} (${pct}%)</span>
+                    </div>
+                    <div style="height:6px;border-radius:999px;background:var(--border);overflow:hidden;">
+                      <div style="width:${pct}%;height:100%;background:var(--accent);border-radius:999px;"></div>
+                    </div>
+                  </div>
+                `;
+              }).join("")}
+            </div>
+            <div style="background:var(--bg-card);border:1px solid var(--border);border-radius:12px;padding:11px 13px;display:flex;flex-direction:column;gap:8px;">
+              <strong style="font-size:0.81rem;color:var(--text);">⚡ Acciones Registradas en el Período</strong>
+              <div style="display:flex;flex-wrap:wrap;gap:6px;">
+                <span class="chip" style="font-size:0.75rem;font-weight:800;">🍽️ ${actTotals.meals} comidas</span>
+                <span class="chip" style="font-size:0.75rem;font-weight:800;">📸 ${actTotals.photos} fotos IA</span>
+                <span class="chip" style="font-size:0.75rem;font-weight:800;">👟 ${actTotals.steps} sync pasos</span>
+                <span class="chip" style="font-size:0.75rem;font-weight:800;">🥗 ${actTotals.menuAi} Menú IA</span>
+              </div>
+              <div style="font-size:0.73rem;color:var(--text-muted);margin-top:2px;">
+                Dispositivos: ${Object.entries(devCounts).map(([k, v]) => `<strong>${escapeHtml(k)}</strong> (${v})`).join(" • ") || "—"}
+              </div>
+            </div>
+          </div>
+
+          <!-- MONITOREO DE ACCESOS POR USUARIO / TESTER -->
+          <div style="background:var(--bg-card);border:1px solid var(--border);border-radius:12px;padding:11px 13px;display:flex;flex-direction:column;gap:7px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;">
+              <strong style="font-size:0.81rem;color:var(--text);">🔥 Accesos y Permanencia por Usuario / Tester</strong>
+              <span style="font-size:0.72rem;color:var(--text-muted);">${userRows.length} activos • ${inactiveRegistered.length} sin sesión en el período</span>
+            </div>
+            ${userRows.length === 0 ? `
+              <div style="font-size:0.77rem;color:var(--text-muted);">
+                Aún no hay sesiones registradas en este rango${excludeAdmin ? " (tu cuenta Admin está oculta arriba; destildá «Ocultar Admin» si querés ver tus propias sesiones de prueba)" : ""}.
+              </div>
+            ` : `
+              <div style="display:flex;flex-direction:column;gap:5px;max-height:240px;overflow-y:auto;">
+                ${userRows.map(u => `
+                  <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:7px 9px;border-radius:9px;background:var(--bg-elev);border:1px solid var(--border);font-size:0.76rem;flex-wrap:wrap;">
+                    <div>
+                      <strong style="color:var(--text);">${escapeHtml(u.name)}</strong>
+                      <span class="chip" style="font-size:0.66rem;margin-left:5px;padding:1px 6px;">${escapeHtml(u.device)}</span>
+                    </div>
+                    <div style="display:flex;gap:10px;color:var(--text-muted);font-weight:700;flex-wrap:wrap;">
+                      <span style="color:var(--accent);">🕒 ${fmtRelativeTime(u.lastAt)}</span>
+                      <span>🔁 ${u.sessions} ses.</span>
+                      <span>⏱️ prom ${fmtDuration(u.totalSec / Math.max(1, u.sessions))}</span>
+                      <span>🍽️ ${u.meals}</span>
+                    </div>
+                  </div>
+                `).join("")}
+              </div>
+            `}
+            ${inactiveRegistered.length > 0 ? `
+              <div style="font-size:0.72rem;color:var(--text-muted);padding-top:4px;border-top:1px dashed var(--border);">
+                💤 <strong>Sin acceso registrado en este rango:</strong> ${inactiveRegistered.slice(0, 12).map(u => escapeHtml(u.name || u.email)).join(", ")}${inactiveRegistered.length > 12 ? ` (+${inactiveRegistered.length - 12} más)` : ""}
+              </div>
+            ` : ""}
+          </div>
+        `;
+      }
+
+      window.MichuAnalytics = {
+        onSessionActive(uInfo) {
+          if (!uInfo || !uInfo.id) return;
+          sessionState.uid = String(uInfo.id);
+          sessionState.userName = String(uInfo.name || "Usuario");
+          sessionState.role = String(uInfo.role || "patient");
+          sessionState.lastTickMs = Date.now();
+          flushSessionAnalytics(true, false);
+        },
+        trackWizardStep(stepIdx, stepId, seg, userNameHint) {
+          const authOv = document.getElementById("modalAuthOverlay");
+          if (!authOv || !authOv.hasAttribute("open")) return;
+          if (authOv.getAttribute("data-auth-mode") !== "register") return;
+          const now = Date.now();
+          if (!wizState.wid || (stepIdx === 0 && wizState.completed)) {
+            wizState.wid = "w-" + now + "-" + Math.random().toString(36).slice(2, 6);
+            wizState.date = localDateStr();
+            wizState.startedAt = now;
+            wizState.updatedAt = now;
+            wizState.maxStepIdx = -1;
+            wizState.maxStepId = "";
+            wizState.maxSeg = 0;
+            wizState.skips = 0;
+            wizState.completed = false;
+            wizState.completedVia = "";
+            wizState.abandonedReason = "";
+          }
+          wizState.lastStepIdx = Number(stepIdx) || 0;
+          wizState.lastStepId = String(stepId || "");
+          if (wizState.lastStepIdx >= wizState.maxStepIdx) {
+            wizState.maxStepIdx = wizState.lastStepIdx;
+            wizState.maxStepId = wizState.lastStepId;
+          }
+          if (Number(seg) > wizState.maxSeg) wizState.maxSeg = Number(seg);
+          if (userNameHint) wizState.nameHint = String(userNameHint).slice(0, 24);
+          wizState.dirty = true;
+          scheduleWizardFlush(stepIdx === 0 ? 800 : 2500);
+        },
+        trackWizardSkip() {
+          if (!wizState.wid) return;
+          wizState.skips = (wizState.skips || 0) + 1;
+          wizState.dirty = true;
+        },
+        markWizardCompleted(via) {
+          if (!wizState.wid) return;
+          wizState.completed = true;
+          wizState.completedVia = String(via || "email");
+          wizState.abandonedReason = "";
+          wizState.dirty = true;
+          flushWizardAnalytics(false);
+        },
+        markWizardAbandoned(reason) {
+          if (!wizState.wid || wizState.completed) return;
+          wizState.abandonedReason = String(reason || "exit");
+          wizState.dirty = true;
+          flushWizardAnalytics(false);
+        },
+        renderAdminDashboard(isSuper) {
+          renderAdminProductAnalyticsUI(isSuper);
+          if (isSuper && !window._michuAnalyticsInitialLoaded) {
+            window._michuAnalyticsInitialLoaded = true;
+            fetchFreshAnalyticsFromCloud().then(() => renderAdminProductAnalyticsUI(true));
+          }
         }
       };
     })();
