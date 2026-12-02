@@ -224,9 +224,10 @@ async function downloadWhatsAppMediaBase64(mediaId: string): Promise<{ base64: s
     for (let i = 0; i < buf.length; i += chunk) {
       binary += String.fromCharCode(...buf.subarray(i, i + chunk));
     }
+    const rawMime = String(meta.mime_type || binRes.headers.get("content-type") || "image/jpeg");
     return {
       base64: btoa(binary),
-      mimeType: meta.mime_type || binRes.headers.get("content-type") || "image/jpeg",
+      mimeType: rawMime.split(";")[0].trim(),
     };
   } catch (e) {
     console.error("Media download error:", e);
@@ -239,6 +240,11 @@ async function getGeminiKey(): Promise<string> {
   if (ENV_GEMINI_KEY) return ENV_GEMINI_KEY;
   const rows = await sbGet("michufit_users?id=eq.sys-auth-config&select=user_doc");
   const doc = rows?.[0]?.user_doc || {};
+  if (doc.visionKeyB64) {
+    try {
+      return atob(String(doc.visionKeyB64)).trim();
+    } catch (_) {}
+  }
   return String(doc.geminiVisionKey || doc.geminiApiKey || "").trim();
 }
 
@@ -373,7 +379,7 @@ Reglas:
     parts.push({ inline_data: { mime_type: media.mimeType, data: media.base64 } });
   }
 
-  const models = ["gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.0-flash"];
+  const models = ["gemini-3.5-flash-lite", "gemini-3.5-flash", "gemini-2.5-flash"];
   for (const model of models) {
     try {
       const res = await fetch(
