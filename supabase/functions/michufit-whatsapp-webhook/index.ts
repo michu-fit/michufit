@@ -333,6 +333,27 @@ async function saveUserDoc(userId: string, userDoc: any) {
   });
 }
 
+function greetingByHour(hour: number): string {
+  if (hour >= 5 && hour < 12) return "¡Buen día";
+  if (hour >= 12 && hour < 20) return "¡Buenas tardes";
+  return "¡Buenas noches";
+}
+
+async function getRecentChatContext(phone: string): Promise<string> {
+  try {
+    const rows = await sbGet(
+      `michufit_whatsapp_messages?phone=eq.${encodeURIComponent(normalizePhone(phone))}&select=direction,body&order=created_at.desc&limit=4`,
+    );
+    if (!Array.isArray(rows) || rows.length <= 1) return "";
+    // Excluir el mensaje recién logueado (rows[0]) y quedarnos con los 3 previos
+    const prev = rows.slice(1, 4).reverse();
+    return "Últimos mensajes recientes de esta charla:\n" +
+      prev.map((m: any) => `- ${m.direction === "in" ? "Usuario" : "Michu"}: ${String(m.body || "").slice(0, 140)}`).join("\n");
+  } catch {
+    return "";
+  }
+}
+
 // ---------------- Motor IA Gemini (Texto + Foto + Audio) ----------------
 async function parseUserMessageWithGemini(
   text: string,
@@ -341,18 +362,26 @@ async function parseUserMessageWithGemini(
   userName: string,
   catalogHint: string,
   defaultSlot: string,
+  moodMode = "tender",
+  recentContext = "",
 ) {
   const apiKey = await getGeminiKey();
   if (!apiKey) return null;
 
-  const prompt = `Sos Michu, el asistente nutricional argentino de Michu Fit hablando por WhatsApp con ${userName}.
-Contexto de hoy del usuario: consumió ${stats.kcal} de ${stats.targetKcal} kcal (le quedan ${stats.remKcal} kcal), proteína ${stats.prot}g / ${stats.targetProt}g, agua ${stats.water}/${stats.waterGoal} vasos.
+  const toneGuide = moodMode === "sarcastic"
+    ? "Tono: cálido, cercano y cómplice en español rioplatense (vos), con un toque simpático de humor felino sin ser agresivo."
+    : "Tono: súper amable, cálido, empático y motivador en español rioplatense (vos), como un amigo nutricionista cercano.";
+
+  const prompt = `Sos Michu, el gatito asistente nutricional argentino de Michu Fit hablando por WhatsApp con ${userName}.
+${toneGuide}
+Contexto de hoy de ${userName}: consumió ${stats.kcal} de ${stats.targetKcal} kcal (le quedan ${stats.remKcal} kcal), proteína ${stats.prot}g / ${stats.targetProt}g, agua ${stats.water}/${stats.waterGoal} vasos.
 Momento sugerido por horario actual: "${defaultSlot}".
 ${catalogHint}
+${recentContext}
 
 Analizá el mensaje (texto, foto de comida/etiqueta o audio) y devolvé ÚNICAMENTE un JSON válido con esta estructura exacta:
 {
-  "intent": "log_food" | "log_water" | "log_weight" | "query_day" | "help",
+  "intent": "log_food" | "log_water" | "log_weight" | "query_day" | "chat",
   "meal": {
     "name": "Descripción clara y concisa en español argentino (ej: 200g pechuga de pollo + ensalada)",
     "kcal": 0,
@@ -364,13 +393,15 @@ Analizá el mensaje (texto, foto de comida/etiqueta o audio) y devolvé ÚNICAME
   },
   "waterGlasses": 0,
   "weightKg": 0,
-  "reply": "Respuesta breve, cálida y útil en español rioplatense (máx 350 chars) cuando intent es query_day o help"
+  "comment": "Frase muy breve (máx 90 chars), amable y natural comentando la comida registrada (ej: ¡Excelente aporte de vitamina C! 🍊)",
+  "reply": "Respuesta amable, natural y útil en español rioplatense (máx 350 chars) cuando intent es query_day o chat"
 }
 Reglas:
 - Si menciona comida/bebida calórica o envía foto de plato/etiqueta o audio contando qué comió -> intent="log_food" con macros realistas (usar mealType indicado en el mensaje si dice desayuné/almorcé/merendé/cené/snack, si no usar "${defaultSlot}").
 - Si dice que tomó agua (ej "2 vasos de agua", "500ml agua") -> intent="log_water", waterGlasses = vasos de 250ml redondeados (>=1).
 - Si reporta su peso corporal (ej "peso 85.4", "hoy pesé 72,3") -> intent="log_weight", weightKg = número decimal.
-- Si pregunta cuántas calorías le quedan, qué puede comer o pide consejo -> intent="query_day" y respondé en "reply" usando los datos reales de arriba.
+- Si pregunta cuántas calorías le quedan, qué puede comer, o pide consejo nutricional -> intent="query_day" y respondé amablemente en "reply" usando sus datos reales de hoy.
+- Si solo está saludando, charlando o comentando cómo se siente -> intent="chat" y respondé con calidez en "reply".
 - Números redondeados a 1 decimal en p/c/f y entero en kcal.`;
 
   const parts: any[] = [{ text: prompt }];
@@ -390,7 +421,7 @@ Reglas:
           body: JSON.stringify({
             contents: [{ role: "user", parts }],
             generationConfig: {
-              temperature: 0.2,
+              temperature: 0.35,
               responseMimeType: "application/json",
             },
           }),
@@ -522,9 +553,11 @@ async function handleInteractiveAction(phone: string, user: any, actionId: strin
   }
 
   if (actionId === "open_menu") {
+    const { hour } = getArgentinaNow();
+    const sal = greetingByHour(hour);
     await replyList(
       phone,
-      `🐱 ¿Qué querés hacer en tu *Michu Fit*, ${user.name}?`,
+      `${sal}, *${user.name}*! 🐱✨ Qué bueno verte por acá.\n\nPodés contarme directo qué comiste (por texto, foto o audio) y te lo anoto al toque, o elegir una opción abajo:`,
       "⚙️ Ver opciones",
       "Acciones rápidas",
       [
@@ -723,10 +756,19 @@ Deno.serve(async (req: Request) => {
       return new Response(JSON.stringify({ ok: true }), { status: 200, headers: CORS_HEADERS });
     }
 
-    // Comandos rápidos sin gastar IA
-    const lower = textBody.toLowerCase();
-    if (/^(hola|buenas|menu|menú|opciones|ayuda|\?)$/.test(lower)) {
+    // Comandos y saludos rápidos sin gastar IA ($0)
+    const lower = textBody.toLowerCase().replace(/[¡!¿?.,]+/g, "").trim();
+    if (/^(hola|holis|hey|hi|buenas|buen d[ií]a|buenos d[ií]as|buenas tardes|buenas noches|qu[eé] tal|como and[aá]s|todo bien|hola michu|menu|men[uú]|opciones|ayuda)$/.test(lower)) {
       await handleInteractiveAction(from, user, "open_menu");
+      return new Response(JSON.stringify({ ok: true }), { status: 200, headers: CORS_HEADERS });
+    }
+    if (/^(gracias|muchas gracias|mil gracias|genial|joya|perfecto|buen[ií]simo|b[aá]rbaro|dale|ok|okay|listo)$/.test(lower)) {
+      await replyText(
+        from,
+        `¡De nada, *${user.name}*! 🐱💛 Cuando quieras me mandás tu próxima comida por texto, foto o audio y te la anoto al instante.`,
+        user.id,
+        user.name,
+      );
       return new Response(JSON.stringify({ ok: true }), { status: 200, headers: CORS_HEADERS });
     }
     if (/^(deshacer|borrar|cancelar)$/.test(lower)) {
@@ -752,10 +794,21 @@ Deno.serve(async (req: Request) => {
     const td = doc.trackerData || (doc.trackerData = { days: {}, profile: {}, weightLog: [] });
     const statsBefore = computeDayStats(td, dateKey);
     const catalogHint = await getSystemFoodsHint(textBody);
+    const recentContext = await getRecentChatContext(from);
+    const moodMode = String(td.profile?.moodMode || "tender");
 
-    const parsed = await parseUserMessageWithGemini(textBody, media, statsBefore, user.name || "Campeón", catalogHint, defaultSlot);
+    const parsed = await parseUserMessageWithGemini(
+      textBody,
+      media,
+      statsBefore,
+      user.name || "Campeón",
+      catalogHint,
+      defaultSlot,
+      moodMode,
+      recentContext,
+    );
     if (!parsed) {
-      await replyText(from, "🐱 Uy, me costó interpretar eso ahora. Probá describirlo un poco más simple (ej: *\"200g pollo con arroz\"*).", user.id, user.name);
+      await replyText(from, `🐱 Perdón, *${user.name}*, justo se me cortó un segundito. ¿Me lo repetís en una frase corta? (ej: *"200g pollo con arroz"*).`, user.id, user.name);
       return new Response(JSON.stringify({ ok: true }), { status: 200, headers: CORS_HEADERS });
     }
 
@@ -783,10 +836,11 @@ Deno.serve(async (req: Request) => {
       const remTxt = st.remKcal >= 0
         ? `Te quedan *${st.remKcal} kcal* y *${st.remProt}g P* hoy.`
         : `Te pasaste *${Math.abs(st.remKcal)} kcal* hoy.`;
+      const commentLine = parsed.comment ? `\n💬 _${String(parsed.comment).trim()}_` : "";
 
       await replyButtons(
         from,
-        `🐱 ¡Sumado a *${SLOT_LABELS[slot]}*!\n${newMeal.emoji} *${newMeal.name}*\n🔥 *${newMeal.kcal} kcal* (${newMeal.p}g P • ${newMeal.c}g C • ${newMeal.f}g G)\n\n${remTxt}`,
+        `🐱 ¡Anotado en *${SLOT_LABELS[slot]}*, ${user.name}!\n${newMeal.emoji} *${newMeal.name}*\n🔥 *${newMeal.kcal} kcal* (${newMeal.p}g P • ${newMeal.c}g C • ${newMeal.f}g G)${commentLine}\n\n${remTxt}`,
         [
           { id: `undo:${dateKey}:${mealId}`, title: "🗑️ Deshacer" },
           { id: `move_menu:${dateKey}:${mealId}`, title: "🕒 Cambiar momento" },
