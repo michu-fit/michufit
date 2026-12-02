@@ -323,6 +323,9 @@ function computeDayStats(td: any, dateKey: string) {
     water: Number(d.water) || 0,
     waterGoal: Number(p.waterGoal) || 8,
     mealsCount: consumedMeals.length,
+    mealsList: consumedMeals.map((m: any) => `${m.name} (${m.kcal} kcal)`).slice(-8),
+    exercisesList: d.exercises.map((e: any) => `${e.name} (${e.minutes || 0} min, -${e.kcal || 0} kcal)`).slice(-8),
+    weightKg: w,
   };
 }
 
@@ -372,16 +375,22 @@ async function parseUserMessageWithGemini(
     ? "Tono: cálido, cercano y cómplice en español rioplatense (vos), con un toque simpático de humor felino sin ser agresivo."
     : "Tono: súper amable, cálido, empático y motivador en español rioplatense (vos), como un amigo nutricionista cercano.";
 
+  const mealsReal = stats.mealsList.length ? stats.mealsList.join("; ") : "ninguna todavía";
+  const exReal = stats.exercisesList.length ? stats.exercisesList.join("; ") : "ninguno todavía";
+
   const prompt = `Sos Michu, el gatito asistente nutricional argentino de Michu Fit hablando por WhatsApp con ${userName}.
 ${toneGuide}
-Contexto de hoy de ${userName}: consumió ${stats.kcal} de ${stats.targetKcal} kcal (le quedan ${stats.remKcal} kcal), proteína ${stats.prot}g / ${stats.targetProt}g, agua ${stats.water}/${stats.waterGoal} vasos.
+Contexto REAL de hoy de ${userName} (peso actual ${stats.weightKg} kg):
+- Consumió: ${stats.kcal} / ${stats.targetKcal} kcal (le quedan ${stats.remKcal} kcal), proteína ${stats.prot}g / ${stats.targetProt}g, agua ${stats.water}/${stats.waterGoal} vasos.
+- Comidas REALES guardadas hoy: ${mealsReal}.
+- Entrenamientos REALES guardados hoy: ${exReal}.
 Momento sugerido por horario actual: "${defaultSlot}".
 ${catalogHint}
 ${recentContext}
 
 Analizá el mensaje (texto, foto de comida/etiqueta o audio) y devolvé ÚNICAMENTE un JSON válido con esta estructura exacta:
 {
-  "intent": "log_food" | "log_water" | "log_weight" | "query_day" | "chat",
+  "intent": "log_food" | "log_exercise" | "log_water" | "log_weight" | "query_day" | "chat",
   "meal": {
     "name": "Descripción clara y concisa en español argentino (ej: 200g pechuga de pollo + ensalada)",
     "kcal": 0,
@@ -391,17 +400,25 @@ Analizá el mensaje (texto, foto de comida/etiqueta o audio) y devolvé ÚNICAME
     "emoji": "🍽️",
     "mealType": "breakfast" | "lunch" | "snack" | "dinner" | "extra"
   },
+  "exercise": {
+    "name": "Descripción del ejercicio (ej: Musculación / Gimnasio, Correr, Bici)",
+    "minutes": 0,
+    "kcal": 0,
+    "emoji": "🏋️"
+  },
   "waterGlasses": 0,
   "weightKg": 0,
-  "comment": "Frase muy breve (máx 90 chars), amable y natural comentando la comida registrada (ej: ¡Excelente aporte de vitamina C! 🍊)",
+  "comment": "Frase muy breve (máx 90 chars), amable y natural comentando lo registrado",
   "reply": "Respuesta amable, natural y útil en español rioplatense (máx 350 chars) cuando intent es query_day o chat"
 }
-Reglas:
-- Si menciona comida/bebida calórica o envía foto de plato/etiqueta o audio contando qué comió -> intent="log_food" con macros realistas (usar mealType indicado en el mensaje si dice desayuné/almorcé/merendé/cené/snack, si no usar "${defaultSlot}").
+Reglas ESTRICTAS:
+- Si menciona comida/bebida calórica o envía foto de plato/etiqueta o audio contando qué comió -> intent="log_food" con macros realistas (usar mealType indicado si dice desayuné/almorcé/merendé/cené/snack, si no "${defaultSlot}").
+- Si menciona entrenamiento/ejercicio físico que hizo o pide agregar un entrenamiento (ej "hice 40 min de musculación", "corrí 5km", "agregame 40 min de gym") -> intent="log_exercise" calculando kcal realistas según peso ${stats.weightKg} kg y minutos.
 - Si dice que tomó agua (ej "2 vasos de agua", "500ml agua") -> intent="log_water", waterGlasses = vasos de 250ml redondeados (>=1).
 - Si reporta su peso corporal (ej "peso 85.4", "hoy pesé 72,3") -> intent="log_weight", weightKg = número decimal.
-- Si pregunta cuántas calorías le quedan, qué puede comer, o pide consejo nutricional -> intent="query_day" y respondé amablemente en "reply" usando sus datos reales de hoy.
-- Si solo está saludando, charlando o comentando cómo se siente -> intent="chat" y respondé con calidez en "reply".
+- Si pregunta si algo ya está guardado -> verificá ÚNICAMENTE las listas REALES de arriba. NUNCA afirmes que algo está guardado si no figura en la lista real. Si falta y te está pidiendo agregarlo, usá log_food o log_exercise para guardarlo ahora mismo.
+- Si pregunta cuántas calorías le quedan, qué puede comer o pide consejo -> intent="query_day" usando los datos reales de arriba.
+- Si solo está saludando o charlando -> intent="chat" (en chat NUNCA digas que guardaste/anotaste nada).
 - Números redondeados a 1 decimal en p/c/f y entero en kcal.`;
 
   const parts: any[] = [{ text: prompt }];
@@ -576,6 +593,34 @@ async function handleInteractiveAction(phone: string, user: any, actionId: strin
     await replyText(
       phone,
       `🐱 *Formas rápidas de usar Michu por WhatsApp:*\n\n• 🍽️ *Texto:* "200g pollo con ensalada y 1 huevo"\n• 📸 *Foto:* sacale foto a tu plato o tabla nutricional\n• 🎙️ *Audio:* mandame una nota de voz diciendo qué comiste\n• 💧 *Agua:* "tomé 2 vasos de agua"\n• ⚖️ *Peso:* "peso 85.4"\n• ❓ *Consulta:* "¿cuántas calorías me quedan?"`,
+      user.id,
+      user.name,
+    );
+    return;
+  }
+
+  if (actionId.startsWith("undo_ex:")) {
+    const parts = actionId.split(":");
+    const targetDate = parts[1] || dateKey;
+    const targetExId = parts.slice(2).join(":");
+    const day = ensureTodayRecord(td, targetDate);
+    const idx = day.exercises.findIndex((e: any) => e && e.id === targetExId);
+    if (idx < 0) {
+      await replyText(phone, "🐱 Ese entrenamiento ya no estaba en tu Diario.", user.id, user.name);
+      return;
+    }
+    const removed = day.exercises.splice(idx, 1)[0];
+    day.exerciseKcal = day.exercises.reduce((acc: number, e: any) => acc + (Number(e.kcal) || 0), 0);
+    td.deletedItemIds = Array.isArray(td.deletedItemIds) ? td.deletedItemIds : [];
+    if (removed?.id && !td.deletedItemIds.includes(removed.id)) {
+      td.deletedItemIds.push(removed.id);
+      if (td.deletedItemIds.length > 400) td.deletedItemIds = td.deletedItemIds.slice(-400);
+    }
+    await saveUserDoc(user.id, doc);
+    await replyButtons(
+      phone,
+      `🗑️ *Entrenamiento eliminado:* ${removed?.name || "Ejercicio"} (-${removed?.kcal || 0} kcal).`,
+      [{ id: "day_summary", title: "📊 Ver mi día" }],
       user.id,
       user.name,
     );
@@ -844,6 +889,37 @@ Deno.serve(async (req: Request) => {
         [
           { id: `undo:${dateKey}:${mealId}`, title: "🗑️ Deshacer" },
           { id: `move_menu:${dateKey}:${mealId}`, title: "🕒 Cambiar momento" },
+          { id: "day_summary", title: "📊 Mi día" },
+        ],
+        user.id,
+        user.name,
+      );
+    } else if (parsed.intent === "log_exercise" && parsed.exercise && (Number(parsed.exercise.minutes) > 0 || Number(parsed.exercise.kcal) > 0 || parsed.exercise.name)) {
+      const day = ensureTodayRecord(td, dateKey);
+      const mins = Math.max(5, Math.round(Number(parsed.exercise.minutes) || 30));
+      const kcal = Number(parsed.exercise.kcal) > 0
+        ? Math.round(Number(parsed.exercise.kcal))
+        : Math.max(20, Math.round(5.0 * statsBefore.weightKg * (mins / 60)));
+      const exId = `ex-${Date.now()}-wsp`;
+      const newEx = {
+        id: exId,
+        name: String(parsed.exercise.name || "Entrenamiento").slice(0, 120),
+        kcal,
+        minutes: mins,
+        emoji: String(parsed.exercise.emoji || "🏋️").slice(0, 4),
+        time: timeStr,
+        updatedAt: Date.now(),
+      };
+      day.exercises.push(newEx);
+      day.exerciseKcal = day.exercises.reduce((acc: number, e: any) => acc + (Number(e.kcal) || 0), 0);
+      await saveUserDoc(user.id, doc);
+      const st = computeDayStats(td, dateKey);
+      const commentLine = parsed.comment ? `\n💬 _${String(parsed.comment).trim()}_` : "";
+      await replyButtons(
+        from,
+        `🐱 ¡Entrenamiento sumado, ${user.name}!\n${newEx.emoji} *${newEx.name}*\n⏱️ *${newEx.minutes} min* • 🔥 *-${newEx.kcal} kcal*${commentLine}\n\nTotal ejercicio hoy: *-${st.exKcal} kcal* • Te quedan *${st.remKcal} kcal* hoy.`,
+        [
+          { id: `undo_ex:${dateKey}:${exId}`, title: "🗑️ Deshacer" },
           { id: "day_summary", title: "📊 Mi día" },
         ],
         user.id,
