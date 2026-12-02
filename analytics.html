@@ -263,6 +263,20 @@
         <div id="sourcesBox" style="display:flex;flex-direction:column;gap:9px;"></div>
       </div>
 
+      <!-- Métricas del Bot de WhatsApp -->
+      <div class="card span-12" style="border-color:rgba(37,211,102,0.35);">
+        <div class="card-head">
+          <div>
+            <div class="card-title">💬 Bot de WhatsApp (+54 9 11 3010-4941)</div>
+            <div class="card-sub">Usuarios vinculados, volumen de mensajes, tipos de entrada y consumo de tu cupo mensual gratuito de Meta</div>
+          </div>
+          <span class="chip" id="wspQuotaBadge" style="background:rgba(37,211,102,0.14);border-color:rgba(37,211,102,0.35);color:#25D366;font-weight:800;">
+            Cupo Meta mes: — / 1.000
+          </span>
+        </div>
+        <div id="wspMetricsBox" style="display:flex;flex-direction:column;gap:12px;"></div>
+      </div>
+
       <!-- Semáforo de Retención por Usuario / Tester -->
       <div class="card span-12">
         <div class="card-head">
@@ -284,6 +298,7 @@
                 <th>Estado</th>
                 <th>Usuario</th>
                 <th>Plataforma</th>
+                <th>WhatsApp</th>
                 <th>Último acceso</th>
                 <th>Días activos</th>
                 <th>Sesiones</th>
@@ -305,6 +320,8 @@
     const SUPABASE_KEY = "sb_publishable_rKaJq-0qEzFW0c6WGBjttg_tRtwA1pO";
     const USERS_URL = `${SUPABASE_URL}/rest/v1/michufit_users`;
     const EVENTS_URL = `${SUPABASE_URL}/rest/v1/michufit_analytics_events`;
+    const WSP_LINKS_URL = `${SUPABASE_URL}/rest/v1/michufit_whatsapp_links`;
+    const WSP_MSGS_URL = `${SUPABASE_URL}/rest/v1/michufit_whatsapp_messages`;
 
     const CREATE_TABLE_SQL = `CREATE TABLE IF NOT EXISTS public.michufit_analytics_events (
   id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
@@ -362,7 +379,9 @@ CREATE POLICY "allow_anon_select_analytics" ON public.michufit_analytics_events 
       events: [],
       legacySessions: [],
       legacyWizard: [],
-      users: []
+      users: [],
+      wspLinks: [],
+      wspMessages: []
     };
 
     function esc(s) {
@@ -426,22 +445,22 @@ CREATE POLICY "allow_anon_select_analytics" ON public.michufit_analytics_events 
         !String(r.id || "").startsWith("sys-") && !String(r.id || "").startsWith("gh-")
       );
 
-      // 2. Leer tabla dedicada INSERT-only michufit_analytics_events (últimos 5000 eventos)
-      try {
-        const evRes = await fetch(`${EVENTS_URL}?select=*&order=created_at.desc&limit=5000`, {
-          headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}`, "Cache-Control": "no-store" }
-        });
-        if (evRes.ok) {
-          state.eventsTableAvailable = true;
-          state.events = await evRes.json();
-        } else {
-          state.eventsTableAvailable = false;
-          state.events = [];
-        }
-      } catch (_) {
+      // 2. Leer tabla dedicada INSERT-only michufit_analytics_events + tablas de WhatsApp en paralelo
+      const sbHdr = { apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}`, "Cache-Control": "no-store" };
+      const [evRes, wlRes, wmRes] = await Promise.all([
+        fetch(`${EVENTS_URL}?select=*&order=created_at.desc&limit=5000`, { headers: sbHdr }).catch(() => null),
+        fetch(`${WSP_LINKS_URL}?select=id,user_id,user_name,phone,status,linked_at,updated_at&order=updated_at.desc&limit=1000`, { headers: sbHdr }).catch(() => null),
+        fetch(`${WSP_MSGS_URL}?select=id,created_at,phone,user_id,user_name,direction,msg_type&order=created_at.desc&limit=5000`, { headers: sbHdr }).catch(() => null)
+      ]);
+      if (evRes && evRes.ok) {
+        state.eventsTableAvailable = true;
+        state.events = await evRes.json();
+      } else {
         state.eventsTableAvailable = false;
         state.events = [];
       }
+      state.wspLinks = (wlRes && wlRes.ok) ? await wlRes.json() : [];
+      state.wspMessages = (wmRes && wmRes.ok) ? await wmRes.json() : [];
 
       const sqlBanner = document.getElementById("sqlSetupBanner");
       if (sqlBanner) {
@@ -886,6 +905,112 @@ CREATE POLICY "allow_anon_select_analytics" ON public.michufit_analytics_events 
         `;
       }).join("") || `<div style="font-size:0.79rem;color:var(--text-muted);">Sin datos aún.</div>`;
 
+      // 7B. Métricas del Bot de WhatsApp
+      const cutoffWspMs = state.daysRange >= 900 ? 0 : (Date.now() - state.daysRange * 86400000);
+      const isExcludedWspUid = (uid) => {
+        if (!state.excludeAdmin) return false;
+        return uid === "u-owner" || uid === "u-google-play-demo" || uid === "u-demouser2026";
+      };
+
+      // Mapa de usuarios vinculados activos (último link por user_id)
+      const linkedByUid = new Map();
+      (state.wspLinks || []).forEach(l => {
+        if (!l || !l.user_id || l.status !== "linked") return;
+        if (!linkedByUid.has(l.user_id)) linkedByUid.set(l.user_id, l);
+      });
+      const visibleLinked = Array.from(linkedByUid.values()).filter(l => !isExcludedWspUid(l.user_id));
+
+      // Cupo mensual real de Meta (siempre cuenta TODOS los mensajes salientes 'out' del mes calendario actual, incluido Admin)
+      const curMonthPrefix = localDateStr().slice(0, 7);
+      const monthOutAll = (state.wspMessages || []).filter(m => {
+        if (!m || m.direction !== "out" || !m.created_at) return false;
+        return localDateStr(new Date(m.created_at)).startsWith(curMonthPrefix);
+      }).length;
+      const quotaBadge = document.getElementById("wspQuotaBadge");
+      if (quotaBadge) {
+        const qPct = Math.round((monthOutAll / 1000) * 100);
+        quotaBadge.textContent = `Cupo Meta mes: ${monthOutAll.toLocaleString("es-AR")} / 1.000 (${qPct}%)`;
+        quotaBadge.style.color = monthOutAll >= 850 ? "var(--danger)" : (monthOutAll >= 600 ? "var(--warn)" : "#25D366");
+      }
+
+      // Mensajes del período (respetando toggle Ocultar Admin)
+      const periodMsgs = (state.wspMessages || []).filter(m => {
+        if (!m || !m.created_at) return false;
+        const ts = new Date(m.created_at).getTime();
+        if (cutoffWspMs && ts < cutoffWspMs) return false;
+        if (m.user_id && isExcludedWspUid(m.user_id)) return false;
+        return true;
+      });
+      const inMsgs = periodMsgs.filter(m => m.direction === "in");
+      const outMsgs = periodMsgs.filter(m => m.direction === "out");
+      const inByType = { text: 0, image: 0, audio: 0, interactive: 0 };
+      const wspMsgsByUid = new Map();
+      const wspLastByUid = new Map();
+      inMsgs.forEach(m => {
+        const t = (m.msg_type in inByType) ? m.msg_type : "text";
+        inByType[t]++;
+        if (m.user_id) {
+          wspMsgsByUid.set(m.user_id, (wspMsgsByUid.get(m.user_id) || 0) + 1);
+          const ts = new Date(m.created_at).getTime();
+          if (ts > (wspLastByUid.get(m.user_id) || 0)) wspLastByUid.set(m.user_id, ts);
+        }
+      });
+      // También mapear mensajes totales por usuario (sin filtro de admin si es visible en tabla)
+      const wspInAllPeriodByUid = new Map();
+      (state.wspMessages || []).forEach(m => {
+        if (!m || m.direction !== "in" || !m.user_id) return;
+        const ts = new Date(m.created_at).getTime();
+        if (cutoffWspMs && ts < cutoffWspMs) return;
+        wspInAllPeriodByUid.set(m.user_id, (wspInAllPeriodByUid.get(m.user_id) || 0) + 1);
+      });
+
+      const linkedPct = filteredRegUsers.length ? Math.round((visibleLinked.length / filteredRegUsers.length) * 100) : 0;
+      const activeWspUsers = new Set(inMsgs.map(m => m.user_id || m.phone).filter(Boolean)).size;
+      const topWspUsers = Array.from(wspMsgsByUid.entries())
+        .map(([uid, cnt]) => {
+          const lnk = linkedByUid.get(uid);
+          const usr = state.users.find(x => x.id === uid);
+          const nm = usr?.user_doc?.trackerData?.profile?.name || usr?.name || lnk?.user_name || uid;
+          return { uid, name: nm, cnt, lastTs: wspLastByUid.get(uid) || 0 };
+        })
+        .sort((a, b) => b.cnt - a.cnt)
+        .slice(0, 6);
+
+      const wspBox = document.getElementById("wspMetricsBox");
+      if (wspBox) {
+        wspBox.innerHTML = `
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;">
+            <div style="background:var(--bg-soft);border:1px solid var(--border);border-radius:12px;padding:11px 13px;">
+              <div style="font-size:0.69rem;color:var(--text-muted);font-weight:700;text-transform:uppercase;">📲 Usuarios Vinculados</div>
+              <div style="font-family:'Outfit',sans-serif;font-size:1.45rem;font-weight:900;color:#25D366;margin-top:2px;">${visibleLinked.length} <span style="font-size:0.85rem;color:var(--text-muted);">/ ${filteredRegUsers.length} (${linkedPct}%)</span></div>
+            </div>
+            <div style="background:var(--bg-soft);border:1px solid var(--border);border-radius:12px;padding:11px 13px;">
+              <div style="font-size:0.69rem;color:var(--text-muted);font-weight:700;text-transform:uppercase;">📩 Mensajes Enviados por Usuarios</div>
+              <div style="font-family:'Outfit',sans-serif;font-size:1.45rem;font-weight:900;color:var(--info);margin-top:2px;">${inMsgs.length} <span style="font-size:0.8rem;color:var(--text-muted);">(${activeWspUsers} activos)</span></div>
+            </div>
+            <div style="background:var(--bg-soft);border:1px solid var(--border);border-radius:12px;padding:11px 13px;">
+              <div style="font-size:0.69rem;color:var(--text-muted);font-weight:700;text-transform:uppercase;">🤖 Respuestas de Michu</div>
+              <div style="font-family:'Outfit',sans-serif;font-size:1.45rem;font-weight:900;color:var(--text);margin-top:2px;">${outMsgs.length} <span style="font-size:0.78rem;color:var(--text-muted);">en el período</span></div>
+            </div>
+            <div style="background:var(--bg-soft);border:1px solid var(--border);border-radius:12px;padding:11px 13px;">
+              <div style="font-size:0.69rem;color:var(--text-muted);font-weight:700;text-transform:uppercase;">🧩 Formato de Entrada</div>
+              <div style="display:flex;flex-wrap:wrap;gap:5px;margin-top:6px;">
+                <span class="chip">💬 ${inByType.text} txt</span>
+                <span class="chip">📸 ${inByType.image} foto</span>
+                <span class="chip">🎙️ ${inByType.audio} audio</span>
+                <span class="chip">🔘 ${inByType.interactive} btn</span>
+              </div>
+            </div>
+          </div>
+          ${topWspUsers.length > 0 ? `
+            <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:0.76rem;">
+              <span style="color:var(--text-muted);font-weight:700;">🔥 Más activos por WhatsApp:</span>
+              ${topWspUsers.map(u => `<span class="chip" style="border-color:rgba(37,211,102,0.35);"><strong>${esc(u.name)}</strong>: ${u.cnt} msg${u.cnt === 1 ? "" : "s"} (${fmtRel(u.lastTs)})</span>`).join("")}
+            </div>
+          ` : `<div style="font-size:0.78rem;color:var(--text-muted);">Todavía no hay mensajes de usuarios en este rango${state.excludeAdmin ? " (destildá «Ocultar Admin» para ver tus propias pruebas)" : ""}.</div>`}
+        `;
+      }
+
       // 8. Tabla Semáforo de Usuarios / Testers
       const sessByUid = new Map();
       loggedSessions.forEach(s => {
@@ -911,6 +1036,8 @@ CREATE POLICY "allow_anon_select_analytics" ON public.michufit_analytics_events 
         const avgS = uSess.length ? Math.round(totalSec / uSess.length) : 0;
         const photosCnt = uSess.reduce((a, x) => a + (x.photos || 0), 0);
         const latestDev = uSess.sort((a, b) => b.ts - a.ts)[0]?.device || "—";
+        const isWspLinked = linkedByUid.has(u.id);
+        const wspCount = wspInAllPeriodByUid.get(u.id) || 0;
 
         let tier = "active";
         if (daysSince >= 6 || totalMeals === 0) tier = "risk";
@@ -921,6 +1048,8 @@ CREATE POLICY "allow_anon_select_analytics" ON public.michufit_analytics_events 
           email: u.email || u.username || "",
           role: u.role || "patient",
           device: latestDev,
+          isWspLinked,
+          wspCount,
           lastSeenTs,
           daysSince,
           activeDays: Math.max(activeDaySet.size, mealDays),
@@ -937,11 +1066,15 @@ CREATE POLICY "allow_anon_select_analytics" ON public.michufit_analytics_events 
       document.getElementById("usersRetentionTbody").innerHTML = userSummary.map(u => {
         const dotColor = u.tier === "active" ? "#14bd8e" : (u.tier === "warn" ? "#f59e0b" : "#ef4444");
         const stLabel = u.tier === "active" ? "Activo" : (u.tier === "warn" ? "Alerta" : (u.meals === 0 ? "0 comidas" : "Inactivo"));
+        const wspCell = u.isWspLinked
+          ? `<span class="chip" style="background:rgba(37,211,102,0.14);border-color:rgba(37,211,102,0.38);color:#25D366;font-weight:800;">📲 ${u.wspCount} msg${u.wspCount === 1 ? "" : "s"}</span>`
+          : `<span style="color:var(--text-muted);">—</span>`;
         return `
           <tr>
             <td><span class="status-dot" style="background:${dotColor};"></span><strong>${stLabel}</strong></td>
             <td><strong>${esc(u.name)}</strong><div style="font-size:0.71rem;color:var(--text-muted);">${esc(u.email)}</div></td>
             <td><span class="chip">${esc(u.device)}</span></td>
+            <td>${wspCell}</td>
             <td style="color:${dotColor};font-weight:700;">${fmtRel(u.lastSeenTs)}</td>
             <td><strong>${u.activeDays}d</strong></td>
             <td>${u.sessions}</td>
@@ -951,7 +1084,7 @@ CREATE POLICY "allow_anon_select_analytics" ON public.michufit_analytics_events 
             <td style="color:var(--text-muted);font-size:0.73rem;">${esc(u.createdAt)}</td>
           </tr>
         `;
-      }).join("") || `<tr><td colspan="10" style="text-align:center;color:var(--text-muted);padding:18px;">Sin usuarios en este filtro.</td></tr>`;
+      }).join("") || `<tr><td colspan="11" style="text-align:center;color:var(--text-muted);padding:18px;">Sin usuarios en este filtro.</td></tr>`;
     }
 
     // Bind UI controls
