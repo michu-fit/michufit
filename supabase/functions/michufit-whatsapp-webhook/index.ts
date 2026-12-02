@@ -1,0 +1,845 @@
+// =====================================================================
+// Michu Fit — WhatsApp Cloud API Webhook (Supabase Edge Function)
+// Soporta: vinculación 1-toque, texto, fotos de platos, audios, agua,
+// peso, consultas del día, botones interactivos y lista desplegable.
+// =====================================================================
+
+const SUPABASE_URL = Deno.env.get("SUPABASE_URL") || "https://awnebrgpbxfrcammoiqe.supabase.co";
+const SUPABASE_SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || Deno.env.get("SUPABASE_ANON_KEY") || "";
+const WA_TOKEN = (Deno.env.get("WHATSAPP_ACCESS_TOKEN") || "").trim();
+const WA_PHONE_ID = (Deno.env.get("WHATSAPP_PHONE_NUMBER_ID") || "1575908658929997").trim();
+const WA_VERIFY_TOKEN = (Deno.env.get("WHATSAPP_VERIFY_TOKEN") || "michufit_wsp_2026").trim();
+const ENV_GEMINI_KEY = (Deno.env.get("GEMINI_API_KEY") || "").trim();
+const GRAPH_API = "https://graph.facebook.com/v21.0";
+
+const CORS_HEADERS = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+};
+
+const SLOT_LABELS: Record<string, string> = {
+  breakfast: "🌅 Desayuno",
+  lunch: "☀️ Almuerzo",
+  snack: "🍎 Merienda",
+  dinner: "🌙 Cena",
+  extra: "🍿 Snacks",
+};
+
+// ---------------- Utilidades Fecha Argentina (UTC-3) ----------------
+function getArgentinaNow() {
+  const now = new Date();
+  const arMs = now.getTime() - 3 * 60 * 60 * 1000;
+  const ar = new Date(arMs);
+  const yyyy = ar.getUTCFullYear();
+  const mm = String(ar.getUTCMonth() + 1).padStart(2, "0");
+  const dd = String(ar.getUTCDate()).padStart(2, "0");
+  const hh = ar.getUTCHours();
+  const min = String(ar.getUTCMinutes()).padStart(2, "0");
+  return {
+    dateKey: `${yyyy}-${mm}-${dd}`,
+    timeStr: `${String(hh).padStart(2, "0")}:${min}`,
+    hour: hh,
+  };
+}
+
+function defaultMealSlotByHour(hour: number): string {
+  if (hour >= 5 && hour < 12) return "breakfast";
+  if (hour >= 12 && hour < 16) return "lunch";
+  if (hour >= 16 && hour < 20) return "snack";
+  return "dinner";
+}
+
+function normalizePhone(raw: string): string {
+  return String(raw || "").replace(/\D/g, "");
+}
+
+function phoneVariants(phone: string): string[] {
+  const p = normalizePhone(phone);
+  const out = new Set<string>([p]);
+  if (p.startsWith("549") && p.length === 13) out.add("54" + p.slice(3));
+  if (p.startsWith("54") && !p.startsWith("549") && p.length === 12) out.add("549" + p.slice(2));
+  return Array.from(out);
+}
+
+// ---------------- Helpers Supabase REST ----------------
+function sbHeaders(extra: Record<string, string> = {}) {
+  return {
+    apikey: SUPABASE_SERVICE_KEY,
+    Authorization: `Bearer ${SUPABASE_SERVICE_KEY}`,
+    "Content-Type": "application/json",
+    ...extra,
+  };
+}
+
+async function sbGet(path: string) {
+  const res = await fetch(`${SUPABASE_URL}/rest/v1/${path}`, { headers: sbHeaders() });
+  if (!res.ok) return [];
+  return await res.json();
+}
+
+async function sbInsert(table: string, row: Record<string, unknown>) {
+  await fetch(`${SUPABASE_URL}/rest/v1/${table}`, {
+    method: "POST",
+    headers: sbHeaders({ Prefer: "return=minimal" }),
+    body: JSON.stringify([row]),
+  }).catch(() => {});
+}
+
+async function sbPatch(path: string, body: Record<string, unknown>) {
+  const res = await fetch(`${SUPABASE_URL}/rest/v1/${path}`, {
+    method: "PATCH",
+    headers: sbHeaders({ Prefer: "return=minimal" }),
+    body: JSON.stringify(body),
+  });
+  return res.ok;
+}
+
+async function logMessage(
+  phone: string,
+  direction: "in" | "out" | "admin",
+  msgType: string,
+  body: string,
+  userId: string | null = null,
+  userName: string | null = null,
+  waMessageId: string | null = null,
+  meta: Record<string, unknown> = {},
+) {
+  await sbInsert("michufit_whatsapp_messages", {
+    phone: normalizePhone(phone),
+    user_id: userId,
+    user_name: userName,
+    direction,
+    msg_type: msgType,
+    wa_message_id: waMessageId,
+    body: String(body || "").slice(0, 2000),
+    meta,
+  });
+}
+
+// ---------------- Helpers WhatsApp Cloud API ----------------
+async function sendWhatsAppRaw(to: string, payload: Record<string, unknown>) {
+  if (!WA_TOKEN) {
+    console.error("Missing WHATSAPP_ACCESS_TOKEN");
+    return { ok: false, error: "Missing WHATSAPP_ACCESS_TOKEN" };
+  }
+  const url = `${GRAPH_API}/${WA_PHONE_ID}/messages`;
+  const attempt = async (recipient: string) => {
+    const res = await fetch(url, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${WA_TOKEN}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ messaging_product: "whatsapp", to: recipient, ...payload }),
+    });
+    const json = await res.json().catch(() => ({}));
+    return { ok: res.ok, status: res.status, json };
+  };
+
+  let res = await attempt(to);
+  // Manejo automático del quirk 549 vs 54 en Argentina en modo Desarrollo (#131030)
+  if (!res.ok && res.json?.error?.code === 131030 && to.startsWith("549") && to.length === 13) {
+    res = await attempt("54" + to.slice(3));
+  }
+  if (!res.ok) console.error("WA send error:", JSON.stringify(res.json));
+  return res;
+}
+
+async function replyText(to: string, text: string, userId: string | null = null, userName: string | null = null) {
+  const res = await sendWhatsAppRaw(to, { type: "text", text: { body: text } });
+  await logMessage(to, "out", "text", text, userId, userName);
+  return res;
+}
+
+async function replyButtons(
+  to: string,
+  bodyText: string,
+  buttons: Array<{ id: string; title: string }>,
+  userId: string | null = null,
+  userName: string | null = null,
+) {
+  const cleanBtns = buttons.slice(0, 3).map((b) => ({
+    type: "reply",
+    reply: { id: b.id, title: b.title.slice(0, 20) },
+  }));
+  const res = await sendWhatsAppRaw(to, {
+    type: "interactive",
+    interactive: {
+      type: "button",
+      body: { text: bodyText },
+      action: { buttons: cleanBtns },
+    },
+  });
+  await logMessage(to, "out", "interactive", bodyText, userId, userName, null, { buttons: cleanBtns });
+  return res;
+}
+
+async function replyList(
+  to: string,
+  bodyText: string,
+  buttonLabel: string,
+  sectionTitle: string,
+  rows: Array<{ id: string; title: string; description?: string }>,
+  userId: string | null = null,
+  userName: string | null = null,
+) {
+  const res = await sendWhatsAppRaw(to, {
+    type: "interactive",
+    interactive: {
+      type: "list",
+      body: { text: bodyText },
+      action: {
+        button: buttonLabel.slice(0, 20),
+        sections: [
+          {
+            title: sectionTitle.slice(0, 24),
+            rows: rows.slice(0, 10).map((r) => ({
+              id: r.id,
+              title: r.title.slice(0, 24),
+              description: r.description ? r.description.slice(0, 72) : undefined,
+            })),
+          },
+        ],
+      },
+    },
+  });
+  await logMessage(to, "out", "interactive", bodyText, userId, userName, null, { list: rows.map((r) => r.title) });
+  return res;
+}
+
+async function downloadWhatsAppMediaBase64(mediaId: string): Promise<{ base64: string; mimeType: string } | null> {
+  try {
+    const metaRes = await fetch(`${GRAPH_API}/${mediaId}`, {
+      headers: { Authorization: `Bearer ${WA_TOKEN}` },
+    });
+    if (!metaRes.ok) return null;
+    const meta = await metaRes.json();
+    if (!meta?.url) return null;
+    const binRes = await fetch(meta.url, { headers: { Authorization: `Bearer ${WA_TOKEN}` } });
+    if (!binRes.ok) return null;
+    const buf = new Uint8Array(await binRes.arrayBuffer());
+    let binary = "";
+    const chunk = 0x8000;
+    for (let i = 0; i < buf.length; i += chunk) {
+      binary += String.fromCharCode(...buf.subarray(i, i + chunk));
+    }
+    return {
+      base64: btoa(binary),
+      mimeType: meta.mime_type || binRes.headers.get("content-type") || "image/jpeg",
+    };
+  } catch (e) {
+    console.error("Media download error:", e);
+    return null;
+  }
+}
+
+// ---------------- Helpers Usuario & Macros Michu Fit ----------------
+async function getGeminiKey(): Promise<string> {
+  if (ENV_GEMINI_KEY) return ENV_GEMINI_KEY;
+  const rows = await sbGet("michufit_users?id=eq.sys-auth-config&select=user_doc");
+  const doc = rows?.[0]?.user_doc || {};
+  return String(doc.geminiVisionKey || doc.geminiApiKey || "").trim();
+}
+
+async function getSystemFoodsHint(queryText: string): Promise<string> {
+  try {
+    const rows = await sbGet("michufit_users?id=eq.sys-food-catalog&select=user_doc");
+    const list = rows?.[0]?.user_doc?.foods || rows?.[0]?.user_doc?.items || [];
+    if (!Array.isArray(list) || !list.length) return "";
+    const q = queryText.toLowerCase();
+    const matched = list.filter((f: any) => {
+      const n = String(f?.name || "").toLowerCase();
+      return n && (q.includes(n) || n.split(/\s+/).some((w: string) => w.length >= 4 && q.includes(w)));
+    }).slice(0, 8);
+    if (!matched.length) return "";
+    return "Catálogo exacto Michu Fit (priorizar estos valores por porción):\n" +
+      matched.map((f: any) => `- ${f.name}: ${f.kcal} kcal, ${f.p}g P, ${f.c}g C, ${f.f}g G`).join("\n");
+  } catch {
+    return "";
+  }
+}
+
+async function findLinkedUser(phone: string) {
+  const variants = phoneVariants(phone);
+  const inList = variants.map((v) => encodeURIComponent(v)).join(",");
+  const links = await sbGet(`michufit_whatsapp_links?phone=in.(${inList})&status=eq.linked&order=updated_at.desc&limit=1`);
+  const link = links?.[0];
+  if (!link?.user_id) return null;
+  const users = await sbGet(`michufit_users?id=eq.${encodeURIComponent(link.user_id)}&select=id,name,email,role,user_doc`);
+  return users?.[0] || null;
+}
+
+function ensureTodayRecord(td: any, dateKey: string) {
+  td.days = td.days || {};
+  if (!td.days[dateKey]) {
+    td.days[dateKey] = { meals: [], water: 0, exercises: [], exerciseKcal: 0 };
+  }
+  const d = td.days[dateKey];
+  if (!Array.isArray(d.meals)) d.meals = [];
+  if (!Array.isArray(d.exercises)) d.exercises = [];
+  if (typeof d.water !== "number") d.water = 0;
+  return d;
+}
+
+function computeDayStats(td: any, dateKey: string) {
+  const p = td.profile || {};
+  const d = ensureTodayRecord(td, dateKey);
+  const consumedMeals = d.meals.filter((m: any) => !(m.planned && m.checked === false));
+  const kcal = Math.round(consumedMeals.reduce((s: number, m: any) => s + (Number(m.kcal) || 0), 0));
+  const prot = Math.round(consumedMeals.reduce((s: number, m: any) => s + (Number(m.p) || 0), 0) * 10) / 10;
+  const carb = Math.round(consumedMeals.reduce((s: number, m: any) => s + (Number(m.c) || 0), 0) * 10) / 10;
+  const fat = Math.round(consumedMeals.reduce((s: number, m: any) => s + (Number(m.f) || 0), 0) * 10) / 10;
+  const exKcal = Math.round(Number(d.exerciseKcal) || d.exercises.reduce((s: number, e: any) => s + (Number(e.kcal) || 0), 0));
+
+  // Cálculo Mifflin-St Jeor + déficit objetivo (mismo criterio que la app)
+  const w = Number(p.weight) || 75;
+  const h = Number(p.height) || 170;
+  const age = Number(p.age) || 35;
+  const act = Number(p.activity) || 1.375;
+  const bmr = p.sex === "female" ? (10 * w + 6.25 * h - 5 * age - 161) : (10 * w + 6.25 * h - 5 * age + 5);
+  const tdee = Math.round(bmr * act);
+  const deficit = Number(p.customDeficit) || (p.deficitType === "aggressive" ? 500 : p.deficitType === "surplus" ? -250 : 300);
+  const targetKcal = Math.max(1200, Math.round(tdee - deficit + exKcal));
+  const targetProt = Math.round(w * 1.6);
+  const remKcal = targetKcal - kcal;
+  const remProt = Math.max(0, Math.round(targetProt - prot));
+  return {
+    kcal,
+    prot,
+    carb,
+    fat,
+    exKcal,
+    targetKcal,
+    targetProt,
+    remKcal,
+    remProt,
+    water: Number(d.water) || 0,
+    waterGoal: Number(p.waterGoal) || 8,
+    mealsCount: consumedMeals.length,
+  };
+}
+
+async function saveUserDoc(userId: string, userDoc: any) {
+  return await sbPatch(`michufit_users?id=eq.${encodeURIComponent(userId)}`, {
+    user_doc: userDoc,
+    updated_at: new Date().toISOString(),
+  });
+}
+
+// ---------------- Motor IA Gemini (Texto + Foto + Audio) ----------------
+async function parseUserMessageWithGemini(
+  text: string,
+  media: { base64: string; mimeType: string } | null,
+  stats: ReturnType<typeof computeDayStats>,
+  userName: string,
+  catalogHint: string,
+  defaultSlot: string,
+) {
+  const apiKey = await getGeminiKey();
+  if (!apiKey) return null;
+
+  const prompt = `Sos Michu, el asistente nutricional argentino de Michu Fit hablando por WhatsApp con ${userName}.
+Contexto de hoy del usuario: consumió ${stats.kcal} de ${stats.targetKcal} kcal (le quedan ${stats.remKcal} kcal), proteína ${stats.prot}g / ${stats.targetProt}g, agua ${stats.water}/${stats.waterGoal} vasos.
+Momento sugerido por horario actual: "${defaultSlot}".
+${catalogHint}
+
+Analizá el mensaje (texto, foto de comida/etiqueta o audio) y devolvé ÚNICAMENTE un JSON válido con esta estructura exacta:
+{
+  "intent": "log_food" | "log_water" | "log_weight" | "query_day" | "help",
+  "meal": {
+    "name": "Descripción clara y concisa en español argentino (ej: 200g pechuga de pollo + ensalada)",
+    "kcal": 0,
+    "p": 0,
+    "c": 0,
+    "f": 0,
+    "emoji": "🍽️",
+    "mealType": "breakfast" | "lunch" | "snack" | "dinner" | "extra"
+  },
+  "waterGlasses": 0,
+  "weightKg": 0,
+  "reply": "Respuesta breve, cálida y útil en español rioplatense (máx 350 chars) cuando intent es query_day o help"
+}
+Reglas:
+- Si menciona comida/bebida calórica o envía foto de plato/etiqueta o audio contando qué comió -> intent="log_food" con macros realistas (usar mealType indicado en el mensaje si dice desayuné/almorcé/merendé/cené/snack, si no usar "${defaultSlot}").
+- Si dice que tomó agua (ej "2 vasos de agua", "500ml agua") -> intent="log_water", waterGlasses = vasos de 250ml redondeados (>=1).
+- Si reporta su peso corporal (ej "peso 85.4", "hoy pesé 72,3") -> intent="log_weight", weightKg = número decimal.
+- Si pregunta cuántas calorías le quedan, qué puede comer o pide consejo -> intent="query_day" y respondé en "reply" usando los datos reales de arriba.
+- Números redondeados a 1 decimal en p/c/f y entero en kcal.`;
+
+  const parts: any[] = [{ text: prompt }];
+  if (text) parts.push({ text: `Mensaje del usuario: ${text}` });
+  if (media) {
+    parts.push({ inline_data: { mime_type: media.mimeType, data: media.base64 } });
+  }
+
+  const models = ["gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.0-flash"];
+  for (const model of models) {
+    try {
+      const res = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            contents: [{ role: "user", parts }],
+            generationConfig: {
+              temperature: 0.2,
+              responseMimeType: "application/json",
+            },
+          }),
+        },
+      );
+      if (!res.ok) continue;
+      const data = await res.json();
+      const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || "";
+      const clean = rawText.replace(/^```json\s*/i, "").replace(/```$/i, "").trim();
+      if (clean) return JSON.parse(clean);
+    } catch (_) {
+      continue;
+    }
+  }
+  return null;
+}
+
+// ---------------- Flujo de Vinculación ----------------
+async function handleLinkAttempt(phone: string, text: string): Promise<boolean> {
+  const normPhone = normalizePhone(phone);
+  // 1) Código VINCULAR-XXXXXX generado desde el botón de la app
+  const codeMatch = text.match(/VINCULAR[-:\s]+([A-Z0-9]{4,12})/i);
+  if (codeMatch) {
+    const code = codeMatch[1].toUpperCase();
+    const rows = await sbGet(`michufit_whatsapp_links?link_code=eq.${encodeURIComponent(code)}&limit=1`);
+    const link = rows?.[0];
+    if (!link) {
+      await replyText(phone, "🐱 No encontré ese código de vinculación. Volvé a tocar *📲 Vincular mi WhatsApp* en Perfil / Cuenta de Michu Fit.");
+      return true;
+    }
+    // Desvincular teléfonos anteriores del mismo usuario o código
+    await sbPatch(`michufit_whatsapp_links?id=eq.${link.id}`, {
+      phone: normPhone,
+      status: "linked",
+      linked_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    });
+    await replyButtons(
+      phone,
+      `🐱 ¡Listo, *${link.user_name || "Campeón"}*! Tu WhatsApp quedó vinculado con tu cuenta de *Michu Fit*.\n\nA partir de ahora podés mandarme:\n• Texto: _"2 huevos revueltos y 1 tostada"_\n• 📸 Foto de tu plato o etiqueta\n• 🎙️ Audio corto contando qué comiste\n• 💧 _"2 vasos de agua"_ o ⚖️ _"peso 85.4"_`,
+      [
+        { id: "day_summary", title: "📊 Ver mi día" },
+        { id: "water_plus_1", title: "💧 +1 Agua" },
+        { id: "open_menu", title: "⚙️ Opciones" },
+      ],
+      link.user_id,
+      link.user_name,
+    );
+    return true;
+  }
+
+  // 2) Fallback: VINCULAR tu@email.com
+  const emailMatch = text.match(/VINCULAR\s+([^\s@]+@[^\s@]+\.[^\s@]+)/i);
+  if (emailMatch) {
+    const email = emailMatch[1].toLowerCase().trim();
+    const users = await sbGet(`michufit_users?email=ilike.${encodeURIComponent(email)}&select=id,name,email&limit=1`);
+    const u = users?.[0];
+    if (!u) {
+      await replyText(phone, `🐱 No encontré ninguna cuenta con el correo *${email}*. Revisá que sea el mismo email con el que entrás a Michu Fit.`);
+      return true;
+    }
+    await sbInsert("michufit_whatsapp_links", {
+      user_id: u.id,
+      user_name: u.name,
+      phone: normPhone,
+      link_code: "MAIL-" + Date.now().toString(36).toUpperCase().slice(-6),
+      status: "linked",
+      linked_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    });
+    await replyButtons(
+      phone,
+      `🐱 ¡Vinculado, *${u.name}*! Ya podés registrarme comidas por texto, foto o audio y se cargan directo en tu Diario de Michu Fit.`,
+      [
+        { id: "day_summary", title: "📊 Ver mi día" },
+        { id: "water_plus_1", title: "💧 +1 Agua" },
+        { id: "open_menu", title: "⚙️ Opciones" },
+      ],
+      u.id,
+      u.name,
+    );
+    return true;
+  }
+
+  return false;
+}
+
+// ---------------- Flujo de Acciones Interactivas (Botones y Listas) ----------------
+async function handleInteractiveAction(phone: string, user: any, actionId: string) {
+  const { dateKey } = getArgentinaNow();
+  const doc = user.user_doc || {};
+  const td = doc.trackerData || (doc.trackerData = { days: {}, profile: {}, weightLog: [] });
+
+  if (actionId === "day_summary") {
+    const st = computeDayStats(td, dateKey);
+    const remLine = st.remKcal >= 0
+      ? `✅ Te quedan *${st.remKcal} kcal* y *${st.remProt}g P* hoy.`
+      : `⚠️ Te pasaste por *${Math.abs(st.remKcal)} kcal* hoy.`;
+    await replyButtons(
+      phone,
+      `📊 *Resumen de hoy (${dateKey})*\n\n🔥 Consumido: *${st.kcal} / ${st.targetKcal} kcal*\n🥩 Proteína: *${st.prot}g* (meta ${st.targetProt}g)\n🌾 Carbos: *${st.carb}g* • 🥑 Grasas: *${st.fat}g*\n👟 Ejercicio: *-${st.exKcal} kcal*\n💧 Agua: *${st.water} / ${st.waterGoal} vasos*\n\n${remLine}`,
+      [
+        { id: "water_plus_1", title: "💧 +1 Agua" },
+        { id: "undo_last", title: "🗑️ Borrar última" },
+        { id: "open_menu", title: "⚙️ Opciones" },
+      ],
+      user.id,
+      user.name,
+    );
+    return;
+  }
+
+  if (actionId === "water_plus_1") {
+    const day = ensureTodayRecord(td, dateKey);
+    day.water = (Number(day.water) || 0) + 1;
+    await saveUserDoc(user.id, doc);
+    const goal = Number(td.profile?.waterGoal) || 8;
+    await replyButtons(
+      phone,
+      `💧 ¡Sumado 1 vaso de agua! Vas *${day.water} / ${goal} vasos* (${(day.water * 0.25).toFixed(2)} L) hoy.`,
+      [
+        { id: "water_plus_1", title: "💧 +1 Vaso más" },
+        { id: "day_summary", title: "📊 Mi día" },
+      ],
+      user.id,
+      user.name,
+    );
+    return;
+  }
+
+  if (actionId === "open_menu") {
+    await replyList(
+      phone,
+      `🐱 ¿Qué querés hacer en tu *Michu Fit*, ${user.name}?`,
+      "⚙️ Ver opciones",
+      "Acciones rápidas",
+      [
+        { id: "day_summary", title: "📊 Ver resumen de hoy", description: "Calorías, proteína, macros y agua" },
+        { id: "water_plus_1", title: "💧 Sumar 1 vaso de agua", description: "+250 ml a tu hidratación diaria" },
+        { id: "undo_last", title: "🗑️ Deshacer última comida", description: "Elimina el último registro de hoy" },
+        { id: "help_how", title: "💡 Cómo registrar", description: "Texto, foto de plato, audio o peso" },
+      ],
+      user.id,
+      user.name,
+    );
+    return;
+  }
+
+  if (actionId === "help_how") {
+    await replyText(
+      phone,
+      `🐱 *Formas rápidas de usar Michu por WhatsApp:*\n\n• 🍽️ *Texto:* "200g pollo con ensalada y 1 huevo"\n• 📸 *Foto:* sacale foto a tu plato o tabla nutricional\n• 🎙️ *Audio:* mandame una nota de voz diciendo qué comiste\n• 💧 *Agua:* "tomé 2 vasos de agua"\n• ⚖️ *Peso:* "peso 85.4"\n• ❓ *Consulta:* "¿cuántas calorías me quedan?"`,
+      user.id,
+      user.name,
+    );
+    return;
+  }
+
+  if (actionId === "undo_last" || actionId.startsWith("undo:")) {
+    let targetDate = dateKey;
+    let targetMealId = "";
+    if (actionId.startsWith("undo:")) {
+      const parts = actionId.split(":");
+      targetDate = parts[1] || dateKey;
+      targetMealId = parts.slice(2).join(":");
+    }
+    const day = ensureTodayRecord(td, targetDate);
+    let idx = targetMealId ? day.meals.findIndex((m: any) => m.id === targetMealId) : day.meals.length - 1;
+    if (idx < 0) {
+      await replyText(phone, "🐱 Ese registro ya no estaba en tu Diario.", user.id, user.name);
+      return;
+    }
+    const removed = day.meals.splice(idx, 1)[0];
+    td.deletedItemIds = Array.isArray(td.deletedItemIds) ? td.deletedItemIds : [];
+    if (removed?.id && !td.deletedItemIds.includes(removed.id)) {
+      td.deletedItemIds.push(removed.id);
+      if (td.deletedItemIds.length > 400) td.deletedItemIds = td.deletedItemIds.slice(-400);
+    }
+    await saveUserDoc(user.id, doc);
+    const st = computeDayStats(td, targetDate);
+    await replyButtons(
+      phone,
+      `🗑️ *Eliminado:* ${removed?.name || "Registro"} (-${removed?.kcal || 0} kcal).\nAhora llevás *${st.kcal} kcal* hoy (te quedan *${st.remKcal} kcal*).`,
+      [{ id: "day_summary", title: "📊 Ver mi día" }],
+      user.id,
+      user.name,
+    );
+    return;
+  }
+
+  if (actionId.startsWith("move_menu:")) {
+    const parts = actionId.split(":");
+    const dKey = parts[1] || dateKey;
+    const mealId = parts.slice(2).join(":");
+    await replyList(
+      phone,
+      "🕒 ¿A qué comida del día querés mover ese registro?",
+      "Elegir momento",
+      "Momento del día",
+      [
+        { id: `set_slot:${dKey}:${mealId}:breakfast`, title: "🌅 Desayuno" },
+        { id: `set_slot:${dKey}:${mealId}:lunch`, title: "☀️ Almuerzo" },
+        { id: `set_slot:${dKey}:${mealId}:snack`, title: "🍎 Merienda" },
+        { id: `set_slot:${dKey}:${mealId}:dinner`, title: "🌙 Cena" },
+        { id: `set_slot:${dKey}:${mealId}:extra`, title: "🍿 Snacks / Picoteo" },
+      ],
+      user.id,
+      user.name,
+    );
+    return;
+  }
+
+  if (actionId.startsWith("set_slot:")) {
+    const parts = actionId.split(":");
+    const dKey = parts[1] || dateKey;
+    const newSlot = parts[parts.length - 1];
+    const mealId = parts.slice(2, -1).join(":");
+    const day = ensureTodayRecord(td, dKey);
+    const meal = day.meals.find((m: any) => m.id === mealId);
+    if (!meal) {
+      await replyText(phone, "🐱 No encontré ese plato (quizás ya lo borraste).", user.id, user.name);
+      return;
+    }
+    meal.mealType = newSlot;
+    meal.updatedAt = Date.now();
+    await saveUserDoc(user.id, doc);
+    await replyButtons(
+      phone,
+      `✅ Moví *${meal.name}* a *${SLOT_LABELS[newSlot] || newSlot}*.`,
+      [
+        { id: `undo:${dKey}:${mealId}`, title: "🗑️ Deshacer" },
+        { id: "day_summary", title: "📊 Mi día" },
+      ],
+      user.id,
+      user.name,
+    );
+  }
+}
+
+// ---------------- Handler Principal HTTP ----------------
+Deno.serve(async (req: Request) => {
+  if (req.method === "OPTIONS") {
+    return new Response("ok", { headers: CORS_HEADERS });
+  }
+
+  // 1) Verificación inicial de Webhook por Meta (GET)
+  if (req.method === "GET") {
+    const url = new URL(req.url);
+    const mode = url.searchParams.get("hub.mode");
+    const token = url.searchParams.get("hub.verify_token");
+    const challenge = url.searchParams.get("hub.challenge");
+    if (mode === "subscribe" && token === WA_VERIFY_TOKEN && challenge) {
+      return new Response(challenge, { status: 200, headers: { "Content-Type": "text/plain" } });
+    }
+    return new Response("Michu Fit WhatsApp Webhook activo", { status: 200 });
+  }
+
+  if (req.method !== "POST") {
+    return new Response("Method Not Allowed", { status: 405, headers: CORS_HEADERS });
+  }
+
+  let body: any = {};
+  try {
+    body = await req.json();
+  } catch {
+    return new Response("Bad JSON", { status: 400, headers: CORS_HEADERS });
+  }
+
+  // 2) Eventos entrantes de Meta WhatsApp Cloud API
+  try {
+    const entry = body?.entry?.[0];
+    const change = entry?.changes?.[0]?.value;
+    const msg = change?.messages?.[0];
+    if (!msg) {
+      // Puede ser un status update (delivered/read) -> responder 200 rápido
+      return new Response(JSON.stringify({ ok: true }), { status: 200, headers: { ...CORS_HEADERS, "Content-Type": "application/json" } });
+    }
+
+    const from = normalizePhone(msg.from || "");
+    const waMsgId = String(msg.id || "");
+    const msgType = String(msg.type || "text");
+    const textBody = msgType === "text"
+      ? String(msg.text?.body || "").trim()
+      : (msgType === "image" ? String(msg.image?.caption || "").trim() : "");
+    const interactiveId = msgType === "interactive"
+      ? String(msg.interactive?.button_reply?.id || msg.interactive?.list_reply?.id || "")
+      : "";
+    const interactiveTitle = msgType === "interactive"
+      ? String(msg.interactive?.button_reply?.title || msg.interactive?.list_reply?.title || "")
+      : "";
+
+    // Evitar reprocesar reintentos duplicados de Meta
+    if (waMsgId) {
+      const dup = await sbGet(`michufit_whatsapp_messages?wa_message_id=eq.${encodeURIComponent(waMsgId)}&select=id&limit=1`);
+      if (dup && dup.length > 0) {
+        return new Response(JSON.stringify({ ok: true, duplicate: true }), { status: 200, headers: CORS_HEADERS });
+      }
+    }
+
+    // Buscar usuario vinculado
+    const user = await findLinkedUser(from);
+    await logMessage(
+      from,
+      "in",
+      msgType,
+      textBody || interactiveTitle || `[${msgType}]`,
+      user?.id || null,
+      user?.name || null,
+      waMsgId,
+      { interactiveId },
+    );
+
+    // ¿Intentando vincular cuenta?
+    if (textBody && /^VINCULAR/i.test(textBody)) {
+      await handleLinkAttempt(from, textBody);
+      return new Response(JSON.stringify({ ok: true }), { status: 200, headers: CORS_HEADERS });
+    }
+
+    if (!user) {
+      await replyText(
+        from,
+        `🐱 ¡Hola! Soy *Michu Fit*.\n\nTodavía no vinculaste este número con tu cuenta:\n1️⃣ Abrí la app *Michu Fit* → menú *☰* → *👤 Perfil / Cuenta* → tocá *📲 Vincular mi WhatsApp*.\n\n*(O respondeme acá: \`VINCULAR tu@email.com\` con el correo de tu cuenta).*`,
+      );
+      return new Response(JSON.stringify({ ok: true }), { status: 200, headers: CORS_HEADERS });
+    }
+
+    // Acciones de botones / listas interactivas
+    if (interactiveId) {
+      await handleInteractiveAction(from, user, interactiveId);
+      return new Response(JSON.stringify({ ok: true }), { status: 200, headers: CORS_HEADERS });
+    }
+
+    // Comandos rápidos sin gastar IA
+    const lower = textBody.toLowerCase();
+    if (/^(hola|buenas|menu|menú|opciones|ayuda|\?)$/.test(lower)) {
+      await handleInteractiveAction(from, user, "open_menu");
+      return new Response(JSON.stringify({ ok: true }), { status: 200, headers: CORS_HEADERS });
+    }
+    if (/^(deshacer|borrar|cancelar)$/.test(lower)) {
+      await handleInteractiveAction(from, user, "undo_last");
+      return new Response(JSON.stringify({ ok: true }), { status: 200, headers: CORS_HEADERS });
+    }
+    if (/^(mi d[ií]a|resumen|cu[aá]nto me queda|calor[ií]as)$/.test(lower)) {
+      await handleInteractiveAction(from, user, "day_summary");
+      return new Response(JSON.stringify({ ok: true }), { status: 200, headers: CORS_HEADERS });
+    }
+
+    // Descargar foto o audio si corresponde
+    let media: { base64: string; mimeType: string } | null = null;
+    if (msgType === "image" && msg.image?.id) {
+      media = await downloadWhatsAppMediaBase64(msg.image.id);
+    } else if (msgType === "audio" && msg.audio?.id) {
+      media = await downloadWhatsAppMediaBase64(msg.audio.id);
+    }
+
+    const { dateKey, timeStr, hour } = getArgentinaNow();
+    const defaultSlot = defaultMealSlotByHour(hour);
+    const doc = user.user_doc || {};
+    const td = doc.trackerData || (doc.trackerData = { days: {}, profile: {}, weightLog: [] });
+    const statsBefore = computeDayStats(td, dateKey);
+    const catalogHint = await getSystemFoodsHint(textBody);
+
+    const parsed = await parseUserMessageWithGemini(textBody, media, statsBefore, user.name || "Campeón", catalogHint, defaultSlot);
+    if (!parsed) {
+      await replyText(from, "🐱 Uy, me costó interpretar eso ahora. Probá describirlo un poco más simple (ej: *\"200g pollo con arroz\"*).", user.id, user.name);
+      return new Response(JSON.stringify({ ok: true }), { status: 200, headers: CORS_HEADERS });
+    }
+
+    if (parsed.intent === "log_food" && parsed.meal && (Number(parsed.meal.kcal) > 0 || parsed.meal.name)) {
+      const day = ensureTodayRecord(td, dateKey);
+      const slot = ["breakfast", "lunch", "snack", "dinner", "extra"].includes(parsed.meal.mealType)
+        ? parsed.meal.mealType
+        : defaultSlot;
+      const mealId = `m-${Date.now()}-wsp`;
+      const newMeal = {
+        id: mealId,
+        name: String(parsed.meal.name || textBody || "Comida registrada").slice(0, 140),
+        kcal: Math.max(0, Math.round(Number(parsed.meal.kcal) || 0)),
+        p: Math.max(0, Math.round((Number(parsed.meal.p) || 0) * 10) / 10),
+        c: Math.max(0, Math.round((Number(parsed.meal.c) || 0) * 10) / 10),
+        f: Math.max(0, Math.round((Number(parsed.meal.f) || 0) * 10) / 10),
+        emoji: String(parsed.meal.emoji || "🍽️").slice(0, 4),
+        mealType: slot,
+        time: timeStr,
+        updatedAt: Date.now(),
+      };
+      day.meals.push(newMeal);
+      await saveUserDoc(user.id, doc);
+      const st = computeDayStats(td, dateKey);
+      const remTxt = st.remKcal >= 0
+        ? `Te quedan *${st.remKcal} kcal* y *${st.remProt}g P* hoy.`
+        : `Te pasaste *${Math.abs(st.remKcal)} kcal* hoy.`;
+
+      await replyButtons(
+        from,
+        `🐱 ¡Sumado a *${SLOT_LABELS[slot]}*!\n${newMeal.emoji} *${newMeal.name}*\n🔥 *${newMeal.kcal} kcal* (${newMeal.p}g P • ${newMeal.c}g C • ${newMeal.f}g G)\n\n${remTxt}`,
+        [
+          { id: `undo:${dateKey}:${mealId}`, title: "🗑️ Deshacer" },
+          { id: `move_menu:${dateKey}:${mealId}`, title: "🕒 Cambiar momento" },
+          { id: "day_summary", title: "📊 Mi día" },
+        ],
+        user.id,
+        user.name,
+      );
+    } else if (parsed.intent === "log_water") {
+      const addGlasses = Math.max(1, Math.min(12, Math.round(Number(parsed.waterGlasses) || 1)));
+      const day = ensureTodayRecord(td, dateKey);
+      day.water = (Number(day.water) || 0) + addGlasses;
+      await saveUserDoc(user.id, doc);
+      const goal = Number(td.profile?.waterGoal) || 8;
+      await replyButtons(
+        from,
+        `💧 ¡Sumados *+${addGlasses} vaso${addGlasses > 1 ? "s" : ""}* de agua!\nTotal hoy: *${day.water} / ${goal} vasos* (${(day.water * 0.25).toFixed(2)} L).`,
+        [
+          { id: "water_plus_1", title: "💧 +1 Vaso más" },
+          { id: "day_summary", title: "📊 Mi día" },
+        ],
+        user.id,
+        user.name,
+      );
+    } else if (parsed.intent === "log_weight" && Number(parsed.weightKg) >= 30 && Number(parsed.weightKg) <= 250) {
+      const wKg = Math.round(Number(parsed.weightKg) * 10) / 10;
+      td.weightLog = Array.isArray(td.weightLog) ? td.weightLog : [];
+      const exIdx = td.weightLog.findIndex((x: any) => x && x.date === dateKey);
+      if (exIdx >= 0) td.weightLog[exIdx].weight = wKg;
+      else td.weightLog.push({ date: dateKey, weight: wKg, note: "Vía WhatsApp" });
+      td.profile = td.profile || {};
+      td.profile.weight = wKg;
+      await saveUserDoc(user.id, doc);
+      await replyButtons(
+        from,
+        `⚖️ ¡Peso actualizado a *${wKg} kg* (${dateKey}) en tu curva de progreso de Michu Fit!`,
+        [{ id: "day_summary", title: "📊 Ver mi día" }],
+        user.id,
+        user.name,
+      );
+    } else {
+      await replyButtons(
+        from,
+        parsed.reply || "🐱 Contame qué comiste (texto, foto o audio) o elegí una opción:",
+        [
+          { id: "day_summary", title: "📊 Mi día" },
+          { id: "water_plus_1", title: "💧 +1 Agua" },
+          { id: "open_menu", title: "⚙️ Opciones" },
+        ],
+        user.id,
+        user.name,
+      );
+    }
+  } catch (err) {
+    console.error("Webhook processing error:", err);
+  }
+
+  return new Response(JSON.stringify({ ok: true }), {
+    status: 200,
+    headers: { ...CORS_HEADERS, "Content-Type": "application/json" },
+  });
+});

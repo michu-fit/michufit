@@ -3966,6 +3966,31 @@
           ⚖️ Calculadora TDEE & Metas (Calorías y Macros)
         </button>
 
+        <div id="accWhatsappLinkCard" style="background:rgba(37,211,102,0.08);border:1.5px solid rgba(37,211,102,0.42);border-radius:12px;padding:12px 13px;display:flex;flex-direction:column;gap:8px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+            <strong style="font-size:0.88rem;color:var(--text);display:flex;align-items:center;gap:6px;">
+              📲 Michu por WhatsApp
+            </strong>
+            <span id="accWhatsappBadge" class="chip" style="font-size:0.7rem;font-weight:800;background:var(--bg-elev);color:var(--text-muted);">
+              No vinculado
+            </span>
+          </div>
+          <p id="accWhatsappStatusText" style="font-size:0.77rem;color:var(--text-muted);line-height:1.4;margin:0;">
+            Mandale texto, foto de tu plato o audio al WhatsApp de Michu y se carga directo en tu Diario en 4 segundos.
+          </p>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button type="button" class="btn btn-sm" id="btnLinkMyWhatsapp" style="flex:1;justify-content:center;background:#25D366;border-color:#25D366;color:#052e14;font-weight:800;">
+              📲 Vincular mi WhatsApp
+            </button>
+            <a href="https://wa.me/5491130104941?text=Hola%20Michu" target="_blank" rel="noopener" class="btn btn-sm btn-primary" id="btnOpenMichuWhatsappChat" style="display:none;flex:1;justify-content:center;text-decoration:none;font-weight:800;">
+              💬 Abrir chat con Michu
+            </a>
+            <button type="button" class="btn btn-sm btn-danger" id="btnUnlinkMyWhatsapp" style="display:none;justify-content:center;">
+              Desvincular
+            </button>
+          </div>
+        </div>
+
         <div class="field">
           <label for="accLinkNutriCodeInput">🩺 Código de tu Nutricionista (para compartirle tu avance)</label>
           <div style="display:flex;gap:8px;">
@@ -15646,6 +15671,9 @@
       if (typeof window.refreshBiometricButtonsUI === "function") {
         window.refreshBiometricButtonsUI();
       }
+      if (typeof window.refreshWhatsappLinkUI === "function") {
+        window.refreshWhatsappLinkUI();
+      }
       openModal("modalAuthOverlay");
     }
 
@@ -15680,6 +15708,9 @@
       }
       if (typeof window.refreshBiometricButtonsUI === "function") {
         window.refreshBiometricButtonsUI();
+      }
+      if (typeof window.refreshWhatsappLinkUI === "function") {
+        window.refreshWhatsappLinkUI();
       }
 
       const canAccessReto21 = Boolean(
@@ -27203,6 +27234,128 @@ Respondé en español rioplatense ("vos"), en 2 a 3 oraciones cortas y contunden
           }
         }
       };
+    })();
+
+    // =========================================================================
+    // VINCULACIÓN 1-TOQUE CON WHATSAPP DE MICHU FIT (+54 9 11 3010-4941)
+    // =========================================================================
+    (function setupMichuWhatsappLinking() {
+      const MICHU_WSP_PHONE = "5491130104941";
+      const WSP_LINKS_URL = SUPABASE_TABLE_URL.replace(/\/michufit_users$/, "/michufit_whatsapp_links");
+
+      async function refreshWhatsappLinkUI() {
+        const badge = document.getElementById("accWhatsappBadge");
+        const statusTxt = document.getElementById("accWhatsappStatusText");
+        const btnLink = document.getElementById("btnLinkMyWhatsapp");
+        const btnChat = document.getElementById("btnOpenMichuWhatsappChat");
+        const btnUnlink = document.getElementById("btnUnlinkMyWhatsapp");
+        if (!badge || !btnLink) return;
+        if (!currentUserInfo || !currentUserInfo.id) {
+          badge.textContent = "Iniciá sesión";
+          return;
+        }
+        try {
+          const r = await sbFetchWithTimeout(
+            `${WSP_LINKS_URL}?user_id=eq.${encodeURIComponent(currentUserInfo.id)}&status=eq.linked&order=updated_at.desc&limit=1`,
+            { headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}`, "Cache-Control": "no-store" } },
+            6000
+          );
+          if (!r.ok) return;
+          const rows = await r.json();
+          const linked = rows && rows[0];
+          if (linked && linked.phone) {
+            const masked = "+" + String(linked.phone).replace(/^(\d{4})\d+(\d{4})$/, "$1••••$2");
+            badge.textContent = "✅ Vinculado";
+            badge.style.background = "rgba(37,211,102,0.18)";
+            badge.style.color = "#15803d";
+            if (statusTxt) statusTxt.textContent = `Tu cuenta ya está conectada con ${masked}. Escribile o mandale foto/audio directo a Michu.`;
+            btnLink.style.display = "none";
+            if (btnChat) btnChat.style.display = "inline-flex";
+            if (btnUnlink) btnUnlink.style.display = "inline-flex";
+          } else {
+            badge.textContent = "No vinculado";
+            badge.style.background = "var(--bg-elev)";
+            badge.style.color = "var(--text-muted)";
+            if (statusTxt) statusTxt.textContent = "Mandale texto, foto de tu plato o audio al WhatsApp de Michu y se carga directo en tu Diario en 4 segundos.";
+            btnLink.style.display = "inline-flex";
+            if (btnChat) btnChat.style.display = "none";
+            if (btnUnlink) btnUnlink.style.display = "none";
+          }
+        } catch (_) {}
+      }
+
+      window.refreshWhatsappLinkUI = refreshWhatsappLinkUI;
+
+      const btnLink = document.getElementById("btnLinkMyWhatsapp");
+      if (btnLink) {
+        btnLink.addEventListener("click", async () => {
+          if (!currentUserInfo || !currentUserInfo.id) {
+            alert("Primero iniciá sesión en tu cuenta de Michu Fit.");
+            return;
+          }
+          const origLabel = btnLink.textContent;
+          btnLink.disabled = true;
+          btnLink.textContent = "⏳ Generando código...";
+          try {
+            const code = Math.random().toString(36).slice(2, 8).toUpperCase();
+            const userName = (appData?.profile?.name || currentUserInfo.name || "Usuario").trim();
+            const res = await sbFetchWithTimeout(WSP_LINKS_URL, {
+              method: "POST",
+              headers: {
+                apikey: SUPABASE_KEY,
+                Authorization: `Bearer ${SUPABASE_KEY}`,
+                "Content-Type": "application/json",
+                Prefer: "return=minimal"
+              },
+              body: JSON.stringify([{
+                user_id: String(currentUserInfo.id),
+                user_name: userName,
+                link_code: code,
+                status: "pending"
+              }])
+            }, 8000);
+            const waUrl = `https://wa.me/${MICHU_WSP_PHONE}?text=${encodeURIComponent("VINCULAR-" + code)}`;
+            if (!res.ok) {
+              // Fallback por email si aún no se creó la tabla
+              const emailFallback = currentUserInfo.email ? `VINCULAR ${currentUserInfo.email}` : `VINCULAR-${code}`;
+              window.open(`https://wa.me/${MICHU_WSP_PHONE}?text=${encodeURIComponent(emailFallback)}`, "_blank", "noopener");
+            } else {
+              window.open(waUrl, "_blank", "noopener");
+            }
+          } catch (_) {
+            const emailFallback = currentUserInfo.email ? `VINCULAR ${currentUserInfo.email}` : "Hola Michu";
+            window.open(`https://wa.me/${MICHU_WSP_PHONE}?text=${encodeURIComponent(emailFallback)}`, "_blank", "noopener");
+          } finally {
+            btnLink.disabled = false;
+            btnLink.textContent = origLabel;
+          }
+        });
+      }
+
+      const btnUnlink = document.getElementById("btnUnlinkMyWhatsapp");
+      if (btnUnlink) {
+        btnUnlink.addEventListener("click", async () => {
+          if (!currentUserInfo || !currentUserInfo.id) return;
+          if (!confirm("¿Desvincular tu número de WhatsApp de Michu Fit?")) return;
+          try {
+            await sbFetchWithTimeout(
+              `${WSP_LINKS_URL}?user_id=eq.${encodeURIComponent(currentUserInfo.id)}&status=eq.linked`,
+              {
+                method: "PATCH",
+                headers: {
+                  apikey: SUPABASE_KEY,
+                  Authorization: `Bearer ${SUPABASE_KEY}`,
+                  "Content-Type": "application/json",
+                  Prefer: "return=minimal"
+                },
+                body: JSON.stringify({ status: "revoked", updated_at: new Date().toISOString() })
+              },
+              8000
+            );
+            refreshWhatsappLinkUI();
+          } catch (_) {}
+        });
+      }
     })();
 
     // Inicializar aplicación
