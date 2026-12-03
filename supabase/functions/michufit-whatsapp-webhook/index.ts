@@ -454,6 +454,9 @@ function computeDayStats(td: any, dateKey: string) {
     mealsList: consumedMeals.map((m: any) => `${m.name} (${m.kcal} kcal)`).slice(-8),
     exercisesList: d.exercises.map((e: any) => `${e.name} (${e.minutes || 0} min, -${e.kcal || 0} kcal)`).slice(-8),
     weightKg: w,
+    dietType: String(p.dietType || p.macroPreset || "balanced"),
+    healthConditions: Array.isArray(p.healthConditions) ? p.healthConditions : [],
+    allergies: Array.isArray(p.allergies) ? p.allergies : [],
   };
 }
 
@@ -505,13 +508,19 @@ async function parseUserMessageWithGemini(
 
   const mealsReal = stats.mealsList.length ? stats.mealsList.join("; ") : "ninguna todavía";
   const exReal = stats.exercisesList.length ? stats.exercisesList.join("; ") : "ninguno todavía";
+  const prefsLine = [
+    stats.dietType ? `Dieta: ${stats.dietType}` : "",
+    stats.healthConditions?.length ? `Cuidados nutricionales: ${stats.healthConditions.join(", ")}` : "",
+    stats.allergies?.length ? `Intolerancias: ${stats.allergies.join(", ")}` : "",
+  ].filter(Boolean).join(" | ");
 
   const prompt = `Sos Michu, el gatito asistente nutricional argentino de Michu Fit hablando por WhatsApp con ${userName}.
 ${toneGuide}
-Contexto REAL de hoy de ${userName} (peso actual ${stats.weightKg} kg):
+Contexto REAL de hoy de ${userName} (peso actual ${stats.weightKg} kg${prefsLine ? ` • ${prefsLine}` : ""}):
 - Consumió: ${stats.kcal} / ${stats.targetKcal} kcal (le quedan ${stats.remKcal} kcal), proteína ${stats.prot}g / ${stats.targetProt}g, agua ${stats.water}/${stats.waterGoal} vasos.
 - Comidas REALES guardadas hoy: ${mealsReal}.
 - Entrenamientos REALES guardados hoy: ${exReal}.
+(Si el usuario pide sugerencias de comidas, respetá siempre su dieta/cuidados nutricionales/intolerancias arriba; no des diagnósticos médicos.)
 Momento sugerido por horario actual: "${defaultSlot}".
 ${catalogHint}
 ${recentContext}

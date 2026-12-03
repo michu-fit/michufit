@@ -2604,6 +2604,165 @@
       padding-top: calc(16px + var(--michu-safe-top, env(safe-area-inset-top, 0px)));
       padding-bottom: calc(16px + var(--michu-safe-bottom, env(safe-area-inset-bottom, 0px)));
     }
+    /* Premium Horizontal Ruler Picker (estilo Cal AI / Apple Health) */
+    .bp-ruler-card {
+      background: var(--bg-card);
+      border: 1.5px solid var(--border);
+      border-radius: 18px;
+      padding: 12px 12px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      user-select: none;
+    }
+    .bp-ruler-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+    .bp-ruler-label {
+      font-size: 0.75rem;
+      font-weight: 800;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+    .bp-ruler-val-wrap {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .bp-ruler-val {
+      font-family: 'Outfit', sans-serif;
+      font-size: 1.65rem;
+      font-weight: 900;
+      color: var(--text);
+      font-variant-numeric: tabular-nums;
+      line-height: 1;
+      min-width: 78px;
+      text-align: center;
+    }
+    .bp-ruler-val small {
+      font-size: 0.85rem;
+      font-weight: 800;
+      color: var(--accent);
+      margin-left: 2px;
+    }
+    .bp-ruler-nudge {
+      width: 30px;
+      height: 30px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+      font-size: 1.05rem;
+      font-weight: 900;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0;
+    }
+    .bp-ruler-nudge:active { transform: scale(0.92); }
+    .bp-ruler-viewport {
+      position: relative;
+      height: 54px;
+      overflow: hidden;
+      border-radius: 12px;
+      background: linear-gradient(180deg, rgba(14,159,119,0.04), rgba(14,159,119,0.09));
+      border: 1px solid rgba(14,159,119,0.22);
+      cursor: grab;
+      touch-action: pan-y;
+    }
+    .bp-ruler-viewport:active { cursor: grabbing; }
+    .bp-ruler-viewport::before,
+    .bp-ruler-viewport::after {
+      content: "";
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      width: 34px;
+      z-index: 2;
+      pointer-events: none;
+    }
+    .bp-ruler-viewport::before {
+      left: 0;
+      background: linear-gradient(90deg, var(--bg-card), transparent);
+    }
+    .bp-ruler-viewport::after {
+      right: 0;
+      background: linear-gradient(270deg, var(--bg-card), transparent);
+    }
+    .bp-ruler-needle {
+      position: absolute;
+      left: 50%;
+      top: 4px;
+      bottom: 4px;
+      width: 3px;
+      transform: translateX(-50%);
+      border-radius: 999px;
+      background: #22c55e;
+      box-shadow: 0 0 10px rgba(34, 197, 94, 0.7);
+      z-index: 3;
+      pointer-events: none;
+    }
+    .bp-ruler-track {
+      position: absolute;
+      left: 50%;
+      top: 0;
+      bottom: 0;
+      display: flex;
+      align-items: flex-end;
+      will-change: transform;
+    }
+    .bp-ruler-tick {
+      position: relative;
+      flex: 0 0 auto;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-end;
+      padding-bottom: 6px;
+    }
+    .bp-ruler-tick::after {
+      content: "";
+      width: 1.5px;
+      height: 12px;
+      border-radius: 2px;
+      background: var(--text-muted);
+      opacity: 0.35;
+    }
+    .bp-ruler-tick.mid::after {
+      height: 20px;
+      opacity: 0.6;
+    }
+    .bp-ruler-tick.major::after {
+      width: 2px;
+      height: 28px;
+      background: var(--text);
+      opacity: 0.78;
+    }
+    .bp-ruler-tick span {
+      position: absolute;
+      top: 5px;
+      font-size: 0.64rem;
+      font-weight: 800;
+      color: var(--text-muted);
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+    .bp-step-pill {
+      font-size: 0.72rem;
+      font-weight: 800;
+      color: var(--accent);
+      background: var(--accent-soft);
+      padding: 2px 9px;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+
     .michu-wsp-fab {
       position: fixed;
       right: 16px;
@@ -5565,6 +5724,7 @@
           eatingWindowStart: extra.eatingStart || "10:00",
           eatingWindowEnd: extra.eatingEnd || "20:00",
           mealsPerDay: Number(extra.mealsPerDay) || 3,
+          healthConditions: Array.isArray(extra.healthConditions) ? extra.healthConditions : [],
           allergies: Array.isArray(extra.allergies) ? extra.allergies : [],
           extraGoals: Array.isArray(extra.extraGoals) ? extra.extraGoals : [],
           weekendEatMore: extra.weekendEatMore || null,
@@ -5590,8 +5750,8 @@
           { date: todayKey, weight: wVal, note: "Peso inicial" }
         ],
         fasting: {
-          enabled: Boolean(extra.fastingTargetHours),
-          protocol: `${fastHours}:${eatHours}`,
+          enabled: extra.fastingEnabled !== undefined ? Boolean(extra.fastingEnabled) : Boolean(extra.fastingTargetHours),
+          protocol: extra.fastingProtocol || `${fastHours}:${eatHours}`,
           targetHours: fastHours,
           customHours: fastHours,
           activeStart: null,
@@ -17934,6 +18094,9 @@ function doPost(e) {
         eatingEndHour: 20,
         dietType: "high_protein", // balanced | high_protein | low_carb | vegetarian | vegan | paleo
         allergies: [],
+        healthConditions: [], // diabetes | hypertension | cholesterol | celiac | lactose
+        fastingEnabled: false,
+        fastingProtocol: "16:8",
         waterHabit: "yes",
         sex: "male",
         age: 35,
@@ -18450,16 +18613,120 @@ Respondé en español rioplatense ("vos"), en 2 a 3 oraciones cortas y contunden
         return null;
       }
 
-      // Wizard ágil de 7 pasos (~45s) para máxima conversión sin perder datos clave de TDEE/macros
+      // Wizard Premium de 10 pasos (~60s): controles táctiles actuales + datos reales de alimentación y salud
       const BP_SCREENS = [
         { id: "user_name", seg: 1, skippable: false },
         { id: "main_goal", seg: 1, skippable: true },
         { id: "sex_age", seg: 2, skippable: true },
         { id: "height_weight", seg: 2, skippable: true },
-        { id: "goal_weight_speed", seg: 3, skippable: true },
+        { id: "goal_weight_speed", seg: 2, skippable: true },
         { id: "activity_level", seg: 3, skippable: true },
+        { id: "diet_style", seg: 3, skippable: true },
+        { id: "health_prefs", seg: 3, skippable: true },
+        { id: "meals_fasting", seg: 4, skippable: true },
         { id: "plan_ready", seg: 4, skippable: false }
       ];
+
+      function bpHaptic(ms = 8) {
+        try { if (navigator.vibrate) navigator.vibrate(ms); } catch (_) {}
+      }
+
+      let _bpAutoAdvTimer = null;
+      function bpAutoAdvance(delayMs = 240) {
+        bpHaptic(10);
+        if (_bpAutoAdvTimer) clearTimeout(_bpAutoAdvTimer);
+        _bpAutoAdvTimer = setTimeout(() => {
+          _bpAutoAdvTimer = null;
+          handleBpNextStep();
+        }, delayMs);
+      }
+
+      // Helper para Regla Horizontal Deslizable Premium (estilo Apple Health / Cal AI)
+      function buildBpRulerHtml(id, label, value, unit, minVal, maxVal, step = 1, majorEvery = 10, midEvery = 5) {
+        const pxPerStep = step < 1 ? 10 : 12;
+        const stepsCount = Math.round((maxVal - minVal) / step);
+        const curSteps = Math.round((value - minVal) / step);
+        const offsetPx = -(curSteps * pxPerStep + pxPerStep / 2);
+        const decimals = step < 1 ? 1 : 0;
+        let ticksHtml = "";
+        for (let i = 0; i <= stepsCount; i++) {
+          const valAt = Math.round((minVal + i * step) * 10) / 10;
+          const isMajor = Math.abs((valAt * 10) % (majorEvery * 10)) < 0.01;
+          const isMid = !isMajor && Math.abs((valAt * 10) % (midEvery * 10)) < 0.01;
+          const cls = isMajor ? "major" : (isMid ? "mid" : "");
+          ticksHtml += `<div class="bp-ruler-tick ${cls}" style="width:${pxPerStep}px;">${isMajor ? `<span>${decimals ? valAt.toFixed(0) : valAt}</span>` : ""}</div>`;
+        }
+        return `
+          <div class="bp-ruler-card" id="${id}_card">
+            <div class="bp-ruler-head">
+              <span class="bp-ruler-label">${label}</span>
+              <div class="bp-ruler-val-wrap">
+                <button type="button" class="bp-ruler-nudge" id="${id}_minus" aria-label="Restar">−</button>
+                <div class="bp-ruler-val" id="${id}_val">${Number(value).toFixed(decimals)}<small>${unit}</small></div>
+                <button type="button" class="bp-ruler-nudge" id="${id}_plus" aria-label="Sumar">+</button>
+              </div>
+            </div>
+            <div class="bp-ruler-viewport" id="${id}_vp">
+              <div class="bp-ruler-needle"></div>
+              <div class="bp-ruler-track" id="${id}_track" style="transform:translateX(${offsetPx}px);">${ticksHtml}</div>
+            </div>
+          </div>
+        `;
+      }
+
+      function attachBpRulerEvents(id, getVal, onChange, unit, minVal, maxVal, step = 1) {
+        const vp = document.getElementById(`${id}_vp`);
+        const track = document.getElementById(`${id}_track`);
+        const valEl = document.getElementById(`${id}_val`);
+        if (!vp || !track || !valEl) return;
+        const pxPerStep = step < 1 ? 10 : 12;
+        const decimals = step < 1 ? 1 : 0;
+
+        const applyValue = (rawVal, vibrate = false) => {
+          const snapped = Math.round(rawVal / step) * step;
+          const clamped = Math.max(minVal, Math.min(maxVal, Math.round(snapped * 10) / 10));
+          const changed = Math.abs(clamped - getVal()) > 0.001;
+          const curSteps = Math.round((clamped - minVal) / step);
+          track.style.transform = `translateX(${-(curSteps * pxPerStep + pxPerStep / 2)}px)`;
+          valEl.innerHTML = `${clamped.toFixed(decimals)}<small>${unit}</small>`;
+          if (changed) {
+            if (vibrate) bpHaptic(5);
+            onChange(clamped);
+          }
+        };
+
+        document.getElementById(`${id}_minus`)?.addEventListener("click", () => applyValue(getVal() - step, true));
+        document.getElementById(`${id}_plus`)?.addEventListener("click", () => applyValue(getVal() + step, true));
+
+        vp.addEventListener("wheel", (e) => {
+          e.preventDefault();
+          applyValue(getVal() + (e.deltaY > 0 ? step : -step), false);
+        }, { passive: false });
+
+        let dragging = false;
+        let startX = 0;
+        let startVal = getVal();
+        const onStart = (clientX) => {
+          dragging = true;
+          startX = clientX;
+          startVal = getVal();
+        };
+        const onMove = (clientX) => {
+          if (!dragging) return;
+          const dx = startX - clientX;
+          const deltaSteps = dx / pxPerStep;
+          applyValue(startVal + deltaSteps * step, true);
+        };
+        const onEnd = () => { dragging = false; };
+
+        vp.addEventListener("pointerdown", (e) => {
+          vp.setPointerCapture?.(e.pointerId);
+          onStart(e.clientX);
+        });
+        vp.addEventListener("pointermove", (e) => onMove(e.clientX));
+        vp.addEventListener("pointerup", onEnd);
+        vp.addEventListener("pointercancel", onEnd);
+      }
 
       function updateBpTopProgress(scr) {
         const segBars = document.getElementById("bpWizSegBars");
@@ -18642,56 +18909,47 @@ Respondé en español rioplatense ("vos"), en 2 a 3 oraciones cortas y contunden
           return;
         }
 
-        // 3. SEXO BIOLÓGICO + EDAD (Paso 3 de 7 — compacto en 1 pantalla)
+        // 3. SEXO BIOLÓGICO + RULETA 3D DE EDAD (Paso 3 de 10)
         if (scr.id === "sex_age") {
           const uName = ((bpState.userName || "Campeón").trim().split(/\s+/)[0]) || "Campeón";
-          setHeaderBubble(`¡Genial, ${uName}! Contame tu sexo biológico y edad para ajustar tu metabolismo base.`);
-          stage.innerHTML = `
-            <div style="display:flex;flex-direction:column;gap:14px;">
-              <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
-                <button type="button" class="bp-choice-card ${bpState.sex === "female" ? "selected" : ""}" data-bp-sex="female" style="justify-content:center;flex-direction:column;gap:6px;padding:16px 10px;text-align:center;">
-                  <span style="font-size:1.75rem;">👩</span>
-                  <strong style="font-size:0.95rem;">Femenino</strong>
-                </button>
-                <button type="button" class="bp-choice-card ${bpState.sex === "male" ? "selected" : ""}" data-bp-sex="male" style="justify-content:center;flex-direction:column;gap:6px;padding:16px 10px;text-align:center;">
-                  <span style="font-size:1.75rem;">👨</span>
-                  <strong style="font-size:0.95rem;">Masculino</strong>
-                </button>
-              </div>
-              <div style="background:var(--bg-card);border:1.5px solid var(--border);border-radius:16px;padding:14px;display:flex;flex-direction:column;align-items:center;gap:8px;">
-                <span style="font-size:0.78rem;font-weight:800;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.04em;">Tu edad (años)</span>
-                <div style="display:flex;align-items:center;gap:14px;">
-                  <button type="button" class="btn btn-sm" id="btnBpAgeMinus" style="width:42px;height:42px;border-radius:12px;font-size:1.2rem;font-weight:900;justify-content:center;">−</button>
-                  <input type="number" id="bpCompactAgeInp" min="15" max="95" value="${bpState.age}" inputmode="numeric" style="width:88px;text-align:center;font-size:1.8rem;font-weight:900;padding:6px;border-radius:12px;border:1.5px solid var(--accent);background:var(--bg);color:var(--text);" />
-                  <button type="button" class="btn btn-sm" id="btnBpAgePlus" style="width:42px;height:42px;border-radius:12px;font-size:1.2rem;font-weight:900;justify-content:center;">+</button>
+          setHeaderBubble(`¡Genial, ${uName}! Elegí tu sexo biológico y deslizá la ruleta con tu edad.`);
+          const renderSexAge = () => {
+            stage.innerHTML = `
+              <div style="display:flex;flex-direction:column;gap:12px;">
+                <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+                  <button type="button" class="bp-choice-card ${bpState.sex === "female" ? "selected" : ""}" data-bp-sex="female" style="justify-content:center;flex-direction:column;gap:5px;padding:13px 10px;text-align:center;">
+                    <span style="font-size:1.65rem;">👩</span>
+                    <strong style="font-size:0.92rem;">Femenino</strong>
+                  </button>
+                  <button type="button" class="bp-choice-card ${bpState.sex === "male" ? "selected" : ""}" data-bp-sex="male" style="justify-content:center;flex-direction:column;gap:5px;padding:13px 10px;text-align:center;">
+                    <span style="font-size:1.65rem;">👨</span>
+                    <strong style="font-size:0.92rem;">Masculino</strong>
+                  </button>
+                </div>
+                <div style="display:flex;flex-direction:column;align-items:center;gap:6px;">
+                  <span style="font-size:0.74rem;font-weight:800;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.04em;">Deslizá tu edad</span>
+                  <div style="width:100%;max-width:210px;">
+                    ${buildBpWheelHtml("bpAgeCompactWheel", bpState.age, 14, 95, "años")}
+                  </div>
                 </div>
               </div>
-            </div>
-          `;
-          stage.querySelectorAll("[data-bp-sex]").forEach(btn => {
-            btn.addEventListener("click", () => {
-              bpState.sex = btn.getAttribute("data-bp-sex") || "male";
-              stage.querySelectorAll("[data-bp-sex]").forEach(b => b.classList.toggle("selected", b === btn));
+            `;
+            stage.querySelectorAll("[data-bp-sex]").forEach(btn => {
+              btn.addEventListener("click", () => {
+                bpHaptic(8);
+                bpState.sex = btn.getAttribute("data-bp-sex") || "male";
+                stage.querySelectorAll("[data-bp-sex]").forEach(b => b.classList.toggle("selected", b === btn));
+              });
             });
-          });
-          const ageInp = document.getElementById("bpCompactAgeInp");
-          const setAge = (v) => {
-            const clamped = Math.max(15, Math.min(95, Math.round(Number(v) || 30)));
-            bpState.age = clamped;
-            if (ageInp) ageInp.value = String(clamped);
+            attachBpWheelEvents("bpAgeCompactWheel", () => bpState.age, (v) => { bpHaptic(5); bpState.age = v; renderSexAge(); }, 14, 95);
           };
-          ageInp?.addEventListener("input", () => {
-            const n = Number(ageInp.value);
-            if (n >= 15 && n <= 95) bpState.age = Math.round(n);
-          });
-          document.getElementById("btnBpAgeMinus")?.addEventListener("click", () => setAge((Number(ageInp?.value) || bpState.age) - 1));
-          document.getElementById("btnBpAgePlus")?.addEventListener("click", () => setAge((Number(ageInp?.value) || bpState.age) + 1));
+          renderSexAge();
           return;
         }
 
-        // 4. ALTURA + PESO ACTUAL (Paso 4 de 7 — compacto con IMC en vivo)
+        // 4. ALTURA + PESO ACTUAL CON REGLAS HORIZONTALES DESLIZABLES (Paso 4 de 10)
         if (scr.id === "height_weight") {
-          setHeaderBubble(`¿Cuánto medís y cuánto pesás hoy? Con eso calculamos tu gasto diario exacto.`);
+          setHeaderBubble(`Deslizá las reglas para indicar tu altura y peso actual.`);
           const curW = getBpWeight();
           const renderBmiPill = () => {
             const bmi = getBpBmi();
@@ -18702,59 +18960,43 @@ Respondé en español rioplatense ("vos"), en 2 a 3 oraciones cortas y contunden
             }
           };
           stage.innerHTML = `
-            <div style="display:flex;flex-direction:column;gap:12px;">
-              <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
-                <div style="background:var(--bg-card);border:1.5px solid var(--border);border-radius:16px;padding:13px;display:flex;flex-direction:column;gap:6px;align-items:center;">
-                  <label for="bpCompactHeightInp" style="font-size:0.76rem;font-weight:800;color:var(--text-muted);text-transform:uppercase;">📏 Altura (cm)</label>
-                  <input type="number" id="bpCompactHeightInp" min="130" max="225" value="${bpState.height}" inputmode="numeric" style="width:100%;text-align:center;font-size:1.65rem;font-weight:900;padding:8px;border-radius:12px;border:1.5px solid var(--border);background:var(--bg);color:var(--text);" />
-                </div>
-                <div style="background:var(--bg-card);border:1.5px solid var(--border);border-radius:16px;padding:13px;display:flex;flex-direction:column;gap:6px;align-items:center;">
-                  <label for="bpCompactWeightInp" style="font-size:0.76rem;font-weight:800;color:var(--text-muted);text-transform:uppercase;">⚖️ Peso actual (kg)</label>
-                  <input type="number" id="bpCompactWeightInp" min="35" max="240" step="0.1" value="${curW}" inputmode="decimal" style="width:100%;text-align:center;font-size:1.65rem;font-weight:900;padding:8px;border-radius:12px;border:1.5px solid var(--accent);background:var(--bg);color:var(--text);" />
-                </div>
-              </div>
-              <div id="bpCompactBmiPill" style="text-align:center;font-size:0.82rem;padding:8px 12px;border-radius:12px;background:var(--bg-card);border:1px solid var(--border);color:var(--text-muted);"></div>
+            <div style="display:flex;flex-direction:column;gap:11px;">
+              ${buildBpRulerHtml("bpRulerHeight", "📏 Altura", bpState.height, "cm", 130, 220, 1, 10, 5)}
+              ${buildBpRulerHtml("bpRulerWeight", "⚖️ Peso actual", curW, "kg", 38, 190, 0.5, 5, 1)}
+              <div id="bpCompactBmiPill" style="text-align:center;font-size:0.81rem;padding:8px 12px;border-radius:12px;background:var(--bg-card);border:1px solid var(--border);color:var(--text-muted);"></div>
             </div>
           `;
           renderBmiPill();
-          const hInp = document.getElementById("bpCompactHeightInp");
-          const wInp = document.getElementById("bpCompactWeightInp");
-          const syncWeightToState = (raw) => {
-            const num = Number(String(raw || "").replace(",", "."));
-            if (isFinite(num) && num >= 35 && num <= 240) {
-              const rounded = Math.round(num * 10) / 10;
-              bpState.weightInt = Math.floor(rounded);
-              bpState.weightDec = Math.round((rounded - bpState.weightInt) * 10);
-              // Ajustar meta por defecto coherente con objetivo si el usuario aún no tocó peso meta
-              if (!bpState._goalWeightTouched) {
-                const defGoal = bpState.mainGoal === "gain" ? rounded + 4 : (bpState.mainGoal === "maintain" ? rounded : Math.max(45, rounded - 5));
-                const gR = Math.round(defGoal * 10) / 10;
-                bpState.goalWeightInt = Math.floor(gR);
-                bpState.goalWeightDec = Math.round((gR - bpState.goalWeightInt) * 10);
-              }
-              renderBmiPill();
+          attachBpRulerEvents("bpRulerHeight", () => bpState.height, (v) => {
+            bpState.height = Math.round(v);
+            renderBmiPill();
+          }, "cm", 130, 220, 1);
+          attachBpRulerEvents("bpRulerWeight", () => getBpWeight(), (v) => {
+            bpState.weightInt = Math.floor(v);
+            bpState.weightDec = Math.round((v - bpState.weightInt) * 10);
+            if (!bpState._goalWeightTouched) {
+              const defGoal = bpState.mainGoal === "gain" ? v + 4 : (bpState.mainGoal === "maintain" ? v : Math.max(45, v - 5));
+              const gR = Math.round(defGoal * 2) / 2;
+              bpState.goalWeightInt = Math.floor(gR);
+              bpState.goalWeightDec = Math.round((gR - bpState.goalWeightInt) * 10);
             }
-          };
-          hInp?.addEventListener("input", () => {
-            const n = Number(hInp.value);
-            if (n >= 130 && n <= 225) { bpState.height = Math.round(n); renderBmiPill(); }
-          });
-          wInp?.addEventListener("input", () => syncWeightToState(wInp.value));
+            renderBmiPill();
+          }, "kg", 38, 190, 0.5);
           return;
         }
 
-        // 5. PESO OBJETIVO + RITMO SEMANAL (Paso 5 de 7 — compacto en 1 pantalla)
+        // 5. PESO OBJETIVO CON REGLA HORIZONTAL + RITMO SEMANAL (Paso 5 de 10)
         if (scr.id === "goal_weight_speed") {
           const curW = getBpWeight();
           if (!bpState._goalWeightTouched) {
             const defGoal = bpState.mainGoal === "gain" ? curW + 4 : (bpState.mainGoal === "maintain" ? curW : Math.max(45, curW - 5));
-            const gR = Math.round(defGoal * 10) / 10;
+            const gR = Math.round(defGoal * 2) / 2;
             bpState.goalWeightInt = Math.floor(gR);
             bpState.goalWeightDec = Math.round((gR - bpState.goalWeightInt) * 10);
           }
           const goalW = getBpGoalWeight();
           const isMaint = bpState.mainGoal === "maintain";
-          setHeaderBubble(isMaint ? `Confirmá tu peso de mantenimiento (podés ajustarlo si querés recomponer).` : `¿A qué peso querés llegar y a qué ritmo te sentís cómodo(a)?`);
+          setHeaderBubble(isMaint ? `Confirmá tu peso de mantenimiento o ajustalo con la regla.` : `Deslizá tu peso objetivo y elegí el ritmo semanal.`);
 
           const speeds = bpState.mainGoal === "gain"
             ? [
@@ -18769,22 +19011,19 @@ Respondé en español rioplatense ("vos"), en 2 a 3 oraciones cortas y contunden
               ];
 
           stage.innerHTML = `
-            <div style="display:flex;flex-direction:column;gap:12px;">
-              <div style="background:var(--bg-card);border:1.5px solid var(--border);border-radius:16px;padding:13px;display:flex;flex-direction:column;gap:6px;align-items:center;">
-                <label for="bpCompactGoalWInp" style="font-size:0.76rem;font-weight:800;color:var(--text-muted);text-transform:uppercase;">🎯 Peso objetivo (kg) • Hoy: ${curW} kg</label>
-                <input type="number" id="bpCompactGoalWInp" min="35" max="220" step="0.1" value="${goalW}" inputmode="decimal" style="width:150px;text-align:center;font-size:1.75rem;font-weight:900;padding:8px;border-radius:12px;border:1.5px solid var(--accent);background:var(--bg);color:var(--text);" />
-              </div>
+            <div style="display:flex;flex-direction:column;gap:11px;">
+              ${buildBpRulerHtml("bpRulerGoalW", `🎯 Peso objetivo (Hoy: ${curW} kg)`, goalW, "kg", 38, 190, 0.5, 5, 1)}
               ${isMaint ? "" : `
                 <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;">
                   ${speeds.map(sp => `
                     <button type="button" class="bp-choice-card ${Math.abs((bpState.weeklyRateKg || 0.5) - sp.rate) < 0.08 ? "selected" : ""}" data-bp-rate="${sp.rate}" style="flex-direction:column;justify-content:center;text-align:center;padding:11px 6px;gap:3px;">
-                      <strong style="font-size:0.8rem;">${sp.label}</strong>
-                      <span style="font-size:0.7rem;color:var(--text-muted);font-weight:700;">${sp.sub}</span>
+                      <strong style="font-size:0.79rem;">${sp.label}</strong>
+                      <span style="font-size:0.69rem;color:var(--text-muted);font-weight:700;">${sp.sub}</span>
                     </button>
                   `).join("")}
                 </div>
               `}
-              <div id="bpCompactEtaLine" style="text-align:center;font-size:0.79rem;color:var(--accent);font-weight:800;"></div>
+              <div id="bpCompactEtaLine" style="text-align:center;font-size:0.8rem;color:var(--accent);font-weight:800;padding:7px 10px;border-radius:12px;background:var(--accent-soft);"></div>
             </div>
           `;
 
@@ -18801,23 +19040,170 @@ Respondé en español rioplatense ("vos"), en 2 a 3 oraciones cortas y contunden
           };
           updateEta();
 
-          document.getElementById("bpCompactGoalWInp")?.addEventListener("input", (e) => {
-            const num = Number(String(e.target.value || "").replace(",", "."));
-            if (isFinite(num) && num >= 35 && num <= 220) {
-              bpState._goalWeightTouched = true;
-              const r = Math.round(num * 10) / 10;
-              bpState.goalWeightInt = Math.floor(r);
-              bpState.goalWeightDec = Math.round((r - bpState.goalWeightInt) * 10);
-              if (r < curW - 0.5) bpState.mainGoal = "lose";
-              else if (r > curW + 0.5) bpState.mainGoal = "gain";
-              updateEta();
-            }
-          });
+          attachBpRulerEvents("bpRulerGoalW", () => getBpGoalWeight(), (v) => {
+            bpState._goalWeightTouched = true;
+            bpState.goalWeightInt = Math.floor(v);
+            bpState.goalWeightDec = Math.round((v - bpState.goalWeightInt) * 10);
+            if (v < curW - 0.5) bpState.mainGoal = "lose";
+            else if (v > curW + 0.5) bpState.mainGoal = "gain";
+            updateEta();
+          }, "kg", 38, 190, 0.5);
+
           stage.querySelectorAll("[data-bp-rate]").forEach(btn => {
             btn.addEventListener("click", () => {
+              bpHaptic(8);
               bpState.weeklyRateKg = Number(btn.getAttribute("data-bp-rate")) || 0.5;
               stage.querySelectorAll("[data-bp-rate]").forEach(b => b.classList.toggle("selected", b === btn));
               updateEta();
+            });
+          });
+          return;
+        }
+
+        // 7. TIPO DE ALIMENTACIÓN (Paso 7 de 10 — auto-avance, adapta Menú IA y WhatsApp)
+        if (scr.id === "diet_style") {
+          setHeaderBubble(`¿Qué estilo de alimentación preferís? Lo uso para armar tu Menú IA y tus sugerencias.`);
+          const dOpts = [
+            { val: "balanced", icon: "🍽️", title: "Omnívoro equilibrado", sub: "De todo un poco con porciones inteligentes" },
+            { val: "high_protein", icon: "🥩", title: "Alto en proteína", sub: "Ideal para cuidar músculo y mayor saciedad" },
+            { val: "low_carb", icon: "🥑", title: "Bajo en carbohidratos (Low-Carb)", sub: "Menos harinas y azúcares, más grasas buenas" },
+            { val: "vegetarian", icon: "🥗", title: "Vegetariano", sub: "Sin carnes ni pescados (huevos, lácteos, legumbres)" },
+            { val: "vegan", icon: "🌱", title: "Vegano (100% vegetal)", sub: "Solo proteínas y alimentos de origen vegetal" }
+          ];
+          stage.innerHTML = `
+            <div class="bp-choice-list">
+              ${dOpts.map(o => `
+                <div class="bp-choice-card ${bpState.dietType === o.val ? 'selected' : ''}" data-diet-style="${o.val}">
+                  <span class="bp-choice-icon">${o.icon}</span>
+                  <div>
+                    <span class="bp-choice-title">${o.title}</span>
+                    <span class="bp-choice-sub">${o.sub}</span>
+                  </div>
+                  <span class="bp-choice-radio">✓</span>
+                </div>
+              `).join("")}
+            </div>
+          `;
+          stage.querySelectorAll("[data-diet-style]").forEach(c => {
+            c.addEventListener("click", () => {
+              bpState.dietType = c.getAttribute("data-diet-style") || "high_protein";
+              stage.querySelectorAll("[data-diet-style]").forEach(x => x.classList.toggle("selected", x === c));
+              bpAutoAdvance(240);
+            });
+          });
+          return;
+        }
+
+        // 8. CUIDADOS NUTRICIONALES E INTOLERANCIAS (Paso 8 de 10 — multi-selección + disclaimer legal)
+        if (scr.id === "health_prefs") {
+          setHeaderBubble(`¿Tenés alguna condición nutricional o intolerancia que deba cuidar en tus menús?`);
+          const curConds = Array.isArray(bpState.healthConditions) ? bpState.healthConditions : [];
+          const hOpts = [
+            { val: "diabetes", icon: "🩺", label: "Control de glucosa / Diabetes / RI" },
+            { val: "hypertension", icon: "❤️", label: "Bajo sodio / Presión arterial" },
+            { val: "cholesterol", icon: "🫀", label: "Cuidar colesterol / Triglicéridos" },
+            { val: "celiac", icon: "🌾", label: "Sin TACC / Celíaco" },
+            { val: "lactose", icon: "🥛", label: "Sin lactosa" },
+            { val: "none", icon: "✅", label: "Ninguna en especial" }
+          ];
+          const isSelected = (v) => v === "none" ? curConds.length === 0 : curConds.includes(v);
+          stage.innerHTML = `
+            <div style="display:flex;flex-direction:column;gap:10px;">
+              <div style="display:flex;flex-wrap:wrap;gap:8px;justify-content:center;">
+                ${hOpts.map(o => `
+                  <button type="button" class="bp-allergy-pill ${isSelected(o.val) ? "selected" : ""}" data-health-cond="${o.val}" style="padding:10px 13px;font-size:0.82rem;">
+                    <span>${o.icon}</span> ${o.label}
+                  </button>
+                `).join("")}
+              </div>
+              <div style="font-size:0.71rem;color:var(--text-muted);text-align:center;line-height:1.4;background:var(--bg-card);border:1px solid var(--border);border-radius:11px;padding:8px 10px;">
+                ℹ️ <strong>Uso orientativo:</strong> esta información solo adapta tus sugerencias de alimentos en Menú IA y WhatsApp; no reemplaza indicación ni diagnóstico médico.
+              </div>
+            </div>
+          `;
+          stage.querySelectorAll("[data-health-cond]").forEach(btn => {
+            btn.addEventListener("click", () => {
+              bpHaptic(8);
+              const val = btn.getAttribute("data-health-cond");
+              if (val === "none") {
+                bpState.healthConditions = [];
+                bpState.allergies = [];
+              } else {
+                const list = new Set(Array.isArray(bpState.healthConditions) ? bpState.healthConditions : []);
+                if (list.has(val)) list.delete(val);
+                else list.add(val);
+                bpState.healthConditions = Array.from(list);
+                // Sincronizar alergias clásicas para compatibilidad con Menú IA
+                const al = [];
+                if (list.has("celiac")) al.push("Gluten / TACC");
+                if (list.has("lactose")) al.push("Lácteos / Lactosa");
+                bpState.allergies = al;
+              }
+              stage.querySelectorAll("[data-health-cond]").forEach(b => {
+                const bv = b.getAttribute("data-health-cond");
+                const on = bv === "none" ? bpState.healthConditions.length === 0 : bpState.healthConditions.includes(bv);
+                b.classList.toggle("selected", on);
+              });
+            });
+          });
+          return;
+        }
+
+        // 9. COMIDAS POR DÍA + AYUNO INTERMITENTE OPCIONAL (Paso 9 de 10)
+        if (scr.id === "meals_fasting") {
+          setHeaderBubble(`¡Último detalle! ¿Cuántas comidas preferís al día y hacés ayuno intermitente?`);
+          const curMeals = Number(bpState.mealsPerDay) || 3;
+          const curFast = bpState.fastingEnabled ? (bpState.fastingProtocol || "16:8") : "none";
+          stage.innerHTML = `
+            <div style="display:flex;flex-direction:column;gap:12px;">
+              <div style="background:var(--bg-card);border:1.5px solid var(--border);border-radius:16px;padding:12px;">
+                <div style="font-size:0.76rem;font-weight:800;color:var(--text-muted);text-transform:uppercase;margin-bottom:8px;">🍽️ Comidas por día</div>
+                <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;">
+                  ${[
+                    { n: 3, t: "3 comidas", s: "Des · Alm · Cen" },
+                    { n: 4, t: "4 comidas", s: "+ Merienda" },
+                    { n: 5, t: "5 comidas", s: "+ Snacks" }
+                  ].map(m => `
+                    <button type="button" class="bp-choice-card ${curMeals === m.n ? "selected" : ""}" data-bp-meals="${m.n}" style="flex-direction:column;justify-content:center;text-align:center;padding:10px 6px;gap:2px;">
+                      <strong style="font-size:0.86rem;">${m.t}</strong>
+                      <span style="font-size:0.68rem;color:var(--text-muted);">${m.s}</span>
+                    </button>
+                  `).join("")}
+                </div>
+              </div>
+              <div style="background:var(--bg-card);border:1.5px solid var(--border);border-radius:16px;padding:12px;">
+                <div style="font-size:0.76rem;font-weight:800;color:var(--text-muted);text-transform:uppercase;margin-bottom:8px;">⏱️ Ayuno Intermitente (Opcional)</div>
+                <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;">
+                  ${[
+                    { id: "none", t: "Sin ayuno", s: "Horario libre", sh: 8, eh: 21 },
+                    { id: "14:10", t: "14:10 Suave", s: "10h–20h", sh: 10, eh: 20 },
+                    { id: "16:8", t: "16:8 Clásico", s: "12h–20h", sh: 12, eh: 20 }
+                  ].map(f => `
+                    <button type="button" class="bp-choice-card ${curFast === f.id ? "selected" : ""}" data-bp-fast="${f.id}" data-sh="${f.sh}" data-eh="${f.eh}" style="flex-direction:column;justify-content:center;text-align:center;padding:10px 6px;gap:2px;">
+                      <strong style="font-size:0.83rem;">${f.t}</strong>
+                      <span style="font-size:0.68rem;color:var(--text-muted);">${f.s}</span>
+                    </button>
+                  `).join("")}
+                </div>
+              </div>
+            </div>
+          `;
+          stage.querySelectorAll("[data-bp-meals]").forEach(b => {
+            b.addEventListener("click", () => {
+              bpHaptic(8);
+              bpState.mealsPerDay = Number(b.getAttribute("data-bp-meals")) || 3;
+              stage.querySelectorAll("[data-bp-meals]").forEach(x => x.classList.toggle("selected", x === b));
+            });
+          });
+          stage.querySelectorAll("[data-bp-fast]").forEach(b => {
+            b.addEventListener("click", () => {
+              bpHaptic(8);
+              const fid = b.getAttribute("data-bp-fast") || "none";
+              bpState.fastingEnabled = fid !== "none";
+              bpState.fastingProtocol = fid === "none" ? "16:8" : fid;
+              bpState.eatingStartHour = Number(b.getAttribute("data-sh")) || 8;
+              bpState.eatingEndHour = Number(b.getAttribute("data-eh")) || 20;
+              stage.querySelectorAll("[data-bp-fast]").forEach(x => x.classList.toggle("selected", x === b));
             });
           });
           return;
@@ -18942,6 +19328,7 @@ Respondé en español rioplatense ("vos"), en 2 a 3 oraciones cortas y contunden
                 bpState.goalWeightDec = bpState.weightDec;
               }
               stage.querySelectorAll("[data-goal]").forEach(x => x.classList.toggle("selected", x === c));
+              bpAutoAdvance(240);
             });
           });
           return;
@@ -19935,13 +20322,23 @@ Respondé en español rioplatense ("vos"), en 2 a 3 oraciones cortas y contunden
               </h2>
             </div>
 
-            <!-- Resumen compacto del Plan + Crear Cuenta bien visible arriba (evita abandono por scroll) -->
-            <div style="background:var(--bg-card);border:1.5px solid var(--border);border-radius:14px;padding:9px 11px;text-align:center;">
+            <!-- Resumen compacto del Plan + Badges de adaptaciones reales + Crear Cuenta arriba -->
+            <div style="background:var(--bg-card);border:1.5px solid var(--border);border-radius:14px;padding:10px 11px;display:flex;flex-direction:column;gap:6px;align-items:center;text-align:center;">
               <span class="chip" style="background:var(--accent-soft);color:var(--accent);font-weight:800;font-size:0.74rem;">
                 🎯 ${calc.targetKcal} kcal/día (${isGain ? `+${calc.surplus} superávit` : (isMaint ? `mantenimiento` : `-${calc.deficit} déficit`)}) • 🥩 ${calc.proteinG}g P • 🍚 ${calc.carbsG}g C • 🥑 ${calc.fatG}g G
               </span>
+              <div style="display:flex;flex-wrap:wrap;gap:5px;justify-content:center;">
+                ${(() => {
+                  const dNames = { balanced: "🍽️ Omnívoro", high_protein: "🥩 Alta Proteína", low_carb: "🥑 Low-Carb", vegetarian: "🥗 Vegetariano", vegan: "🌱 Vegano" };
+                  const hNames = { diabetes: "🩺 Control glucémico", hypertension: "❤️ Bajo sodio", cholesterol: "🫀 Colesterol", celiac: "🌾 Sin TACC", lactose: "🥛 Sin lactosa" };
+                  const tags = [dNames[bpState.dietType] || "🥩 Alta Proteína", `🍽️ ${bpState.mealsPerDay || 3} comidas/día`];
+                  if (bpState.fastingEnabled) tags.push(`⏱️ Ayuno ${bpState.fastingProtocol || "16:8"}`);
+                  (bpState.healthConditions || []).forEach(hc => { if (hNames[hc]) tags.push(hNames[hc]); });
+                  return tags.map(t => `<span class="chip" style="font-size:0.68rem;font-weight:800;padding:2px 8px;">${t}</span>`).join("");
+                })()}
+              </div>
               ${wasFloorProtected ? `
-                <div style="background:rgba(245,158,11,0.14);border:1px solid rgba(245,158,11,0.4);border-radius:9px;padding:5px 8px;margin-top:6px;font-size:0.71rem;color:var(--text);">
+                <div style="background:rgba(245,158,11,0.14);border:1px solid rgba(245,158,11,0.4);border-radius:9px;padding:5px 8px;font-size:0.71rem;color:var(--text);">
                   🛡️ Piso seguro activo en <strong>${calc.targetKcal} kcal/día</strong> para proteger tu masa muscular.
                 </div>
               ` : ""}
@@ -20087,6 +20484,9 @@ Respondé en español rioplatense ("vos"), en 2 a 3 oraciones cortas y contunden
             eatingStart: `${String(bpState.eatingStartHour).padStart(2, "0")}:00`,
             eatingEnd: `${String(bpState.eatingEndHour).padStart(2, "0")}:00`,
             fastingTargetHours: fastTarget,
+            fastingEnabled: Boolean(bpState.fastingEnabled),
+            fastingProtocol: bpState.fastingProtocol || "16:8",
+            healthConditions: Array.isArray(bpState.healthConditions) ? bpState.healthConditions : [],
             allergies: bpState.allergies || [],
             extraGoals: bpState.extraGoals || [],
             weekendEatMore: bpState.weekendEatMore || null,
@@ -22399,12 +22799,29 @@ Respondé en español rioplatense ("vos"), en 2 a 3 oraciones cortas y contunden
 
       function buildMainMealPool(prefs, isSurplus, isLowCarb) {
         const pf = prefs.proteinFreq || {};
-        const carbs = prefs.carbLikes && prefs.carbLikes.length ? prefs.carbLikes : ["rice", "potato"];
+        const userProf = (appData && appData.profile) || {};
+        const dietStyle = String(userProf.dietType || "").toLowerCase();
+        const healthConds = Array.isArray(userProf.healthConditions) ? userProf.healthConditions : [];
+        const isVeg = dietStyle === "vegetarian";
+        const isVegan = dietStyle === "vegan";
+        const isCeliac = healthConds.includes("celiac");
+        const isDiabetes = healthConds.includes("diabetes");
+        const isLowSodium = healthConds.includes("hypertension");
+        const isLactoseFree = healthConds.includes("lactose");
+
+        let carbs = prefs.carbLikes && prefs.carbLikes.length ? [...prefs.carbLikes] : ["rice", "potato"];
+        if (isCeliac) {
+          carbs = carbs.filter(c => c !== "pasta" && c !== "wraps");
+          if (!carbs.length) carbs = ["quinoa", "rice", "potato", "squash"];
+        }
+        if (isDiabetes) {
+          carbs = ["quinoa", "squash", ...carbs.filter(c => c !== "quinoa" && c !== "squash")];
+        }
         const vegs = prefs.vegLikes && prefs.vegLikes.length ? prefs.vegLikes : ["tomato_lettuce"];
 
         const carbMap = {
-          rice: { name: isSurplus ? "160g arroz cocido" : "100g arroz integral/blanco cocido", kcal: isSurplus ? 208 : 130, p: 3.5, c: isSurplus ? 45 : 28, f: 0.5, shopName: "Arroz (en crudo)", shopG: isSurplus ? 65 : 40 },
-          potato: { name: isSurplus ? "220g papas/batatas al horno" : "150g calabaza y papa rústica al horno", kcal: isSurplus ? 195 : 130, p: 3.5, c: isSurplus ? 44 : 29, f: 0.3, shopName: "Papa / Batata", shopG: isSurplus ? 220 : 150 },
+          rice: { name: isSurplus ? "160g arroz cocido" : "100g arroz integral cocido", kcal: isSurplus ? 208 : 130, p: 3.5, c: isSurplus ? 45 : 28, f: 0.5, shopName: "Arroz (en crudo)", shopG: isSurplus ? 65 : 40 },
+          potato: { name: isSurplus ? "220g papas/batatas al horno" : "150g calabaza y batata al horno", kcal: isSurplus ? 195 : 130, p: 3.5, c: isSurplus ? 44 : 29, f: 0.3, shopName: "Papa / Batata", shopG: isSurplus ? 220 : 150 },
           pasta: { name: isSurplus ? "160g fideos/pasta al dente" : "110g pasta integral/fideos", kcal: isSurplus ? 235 : 160, p: 7, c: isSurplus ? 46 : 31, f: 1.5, shopName: "Pastas secas", shopG: isSurplus ? 75 : 50 },
           wraps: { name: "2 rapiditas/fajitas integrales", kcal: 175, p: 5, c: 30, f: 3.5, shopName: "Rapiditas / Fajitas", shopG: 65 },
           squash: { name: "200g puré de calabaza asada y choclo", kcal: 125, p: 3.5, c: 26, f: 0.8, shopName: "Calabaza y Choclo", shopG: 200 },
@@ -22414,7 +22831,7 @@ Respondé en español rioplatense ("vos"), en 2 a 3 oraciones cortas y contunden
         const vegMap = {
           tomato_lettuce: { name: "ensalada fresca de tomate, lechuga y cebolla", kcal: 45, p: 1.5, c: 8, f: 0.3, shopName: "Tomate, Lechuga y Cebolla", shopG: 180 },
           broccoli: { name: "brócoli y coliflor al vapor con oliva", kcal: 65, p: 4, c: 8, f: 2.5, shopName: "Brócoli / Coliflor", shopG: 180 },
-          carrot: { name: "ensalada de zanahoria rallada y ½ huevo duro", kcal: 85, p: 5, c: 9, f: 3.5, shopName: "Zanahorias", shopG: 140 },
+          carrot: { name: isVegan ? "ensalada de zanahoria rallada y semillas" : "ensalada de zanahoria rallada y ½ huevo duro", kcal: 85, p: 5, c: 9, f: 3.5, shopName: "Zanahorias", shopG: 140 },
           wok_veg: { name: "salteado de morrón, zucchini y cebolla", kcal: 60, p: 2, c: 10, f: 1.5, shopName: "Morrón, Zucchini y Cebolla", shopG: 180 },
           greens: { name: "colchón de espinaca, rúcula y cherrys", kcal: 40, p: 2.5, c: 6, f: 0.5, shopName: "Espinaca y Rúcula", shopG: 150 }
         };
@@ -22438,19 +22855,29 @@ Respondé en español rioplatense ("vos"), en 2 a 3 oraciones cortas y contunden
             { name: "180g carré / solomillo de cerdo magro al horno", emoji: "🍖", kcal: 295, p: 44, c: 0, f: 12, shopName: "Cerdo magro (carré/solomillo)", shopG: 180 }
           ],
           eggs_meal: [
-            { name: "Omelette relleno de 3 huevos, 1 clara y 40g queso port salut", emoji: "🍳", kcal: 335, p: 31, c: 2, f: 22, shopName: "Huevos", shopG: 3, isEggUnit: true }
+            { name: isLactoseFree ? "Omelette de 3 huevos y 2 claras con espinaca y tomate" : "Omelette relleno de 3 huevos, 1 clara y 40g queso port salut", emoji: "🍳", kcal: 335, p: 31, c: 2, f: 22, shopName: "Huevos", shopG: 3, isEggUnit: true }
           ],
           legumes: [
-            { name: "Guiso/Ensalada tibia de 180g lentejas/garbanzos cocidos + 2 huevos", emoji: "🫘", kcal: 365, p: 29, c: 34, f: 11, shopName: "Legumbres (lentejas/garbanzos)", shopG: 90 }
+            { name: isVegan ? "Bowl tibio de 220g lentejas/garbanzos cocidos con semillas y oliva" : "Guiso/Ensalada tibia de 180g lentejas/garbanzos cocidos + 2 huevos", emoji: "🫘", kcal: 365, p: 29, c: 34, f: 11, shopName: "Legumbres (lentejas/garbanzos)", shopG: 90 }
+          ],
+          plant_protein: [
+            { name: "200g tofu grillado al limón y hierbas", emoji: "🌱", kcal: 260, p: 28, c: 5, f: 14, shopName: "Tofu firme", shopG: 200 },
+            { name: "2 medallones caseros de garbanzos y quinoa al horno", emoji: "🥗", kcal: 320, p: 21, c: 36, f: 9, shopName: "Legumbres (lentejas/garbanzos)", shopG: 120 }
           ]
         };
 
-        // Armar lista de 14 comidas principales (7 almuerzos + 7 cenas) respetando frecuencias semanales
+        // Armar lista de 14 comidas principales respetando dieta (vegetariano/vegano) y frecuencias
         const slots14 = [];
-        for (const item of PROTEIN_FREQ_ITEMS) {
-          const count = Math.max(0, Number(pf[item.id] ?? item.defaultWk));
-          for (let i = 0; i < count; i++) {
-            slots14.push(item.id);
+        if (isVegan) {
+          slots14.push("plant_protein", "legumes", "plant_protein", "legumes", "plant_protein", "legumes", "plant_protein");
+        } else if (isVeg) {
+          slots14.push("eggs_meal", "legumes", "plant_protein", "eggs_meal", "legumes", "plant_protein", "eggs_meal");
+        } else {
+          for (const item of PROTEIN_FREQ_ITEMS) {
+            const count = Math.max(0, Number(pf[item.id] ?? item.defaultWk));
+            for (let i = 0; i < count; i++) {
+              slots14.push(item.id);
+            }
           }
         }
         if (slots14.length === 0) {
@@ -22468,11 +22895,12 @@ Respondé en español rioplatense ("vos"), en 2 a 3 oraciones cortas y contunden
           const vChoice = vegMap[vKey] || vegMap.tomato_lettuce;
 
           const isDinner = i % 2 === 1;
-          const includeCarb = !isLowCarb || !isDinner || isSurplus;
+          const includeCarb = (!isLowCarb && !isDiabetes) || !isDinner || isSurplus;
+          const sodiumNote = isLowSodium ? " (hierbas, sin sal agregada)" : "";
 
           const title = includeCarb
-            ? `${pChoice.name} + ${cChoice.name} + ${vChoice.name}`
-            : `${pChoice.name} + doble porción de ${vChoice.name}`;
+            ? `${pChoice.name} + ${cChoice.name} + ${vChoice.name}${sodiumNote}`
+            : `${pChoice.name} + doble porción de ${vChoice.name}${sodiumNote}`;
 
           const baseKcal = pChoice.kcal + (includeCarb ? cChoice.kcal : 40) + vChoice.kcal;
           const baseP = pChoice.p + (includeCarb ? cChoice.p : 2) + vChoice.p;
@@ -26441,12 +26869,15 @@ Respondé en español rioplatense ("vos"), en 2 a 3 oraciones cortas y contunden
       const WIZ_STEP_LABELS = {
         user_name: "1. Nombre y bienvenida",
         main_goal: "2. Objetivo principal",
-        sex_age: "3. Sexo y edad",
-        height_weight: "4. Altura y peso",
-        goal_weight_speed: "5. Peso objetivo y ritmo",
-        activity_level: "6. Nivel de actividad",
-        plan_ready: "7. Plan listo y Crear cuenta",
-        // Compatibilidad histórica (wizard anterior de 25 pasos)
+        sex_age: "3. Sexo y Edad (ruleta)",
+        height_weight: "4. Altura y Peso (reglas)",
+        goal_weight_speed: "5. Meta y Ritmo (regla)",
+        activity_level: "6. Actividad y Metabolismo",
+        diet_style: "7. Tipo de alimentación",
+        health_prefs: "8. Salud e intolerancias",
+        meals_fasting: "9. Comidas y Ayuno",
+        plan_ready: "10. Plan listo y Crear cuenta",
+        // Compatibilidad histórica (wizard anterior)
         intro_mascot: "Bienvenida Michu (legacy)",
         fav_human: "Saludo (legacy)",
         talk_style: "Estilo trato (legacy)",
@@ -27391,7 +27822,7 @@ Respondé en español rioplatense ("vos"), en 2 a 3 oraciones cortas y contunden
           wizState.dirty = true;
           emitAnalyticsEvent("wizard_complete", {
             screen: "wizard:plan_ready",
-            stepIdx: 6,
+            stepIdx: 9,
             durationSec: Math.max(1, Math.round((Date.now() - (wizState.startedAt || Date.now())) / 1000)),
             meta: { wid: wizState.wid, nameHint: wizState.nameHint, via: wizState.completedVia }
           }, false);

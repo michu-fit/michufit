@@ -351,8 +351,9 @@ CREATE POLICY "allow_anon_insert_analytics" ON public.michufit_analytics_events 
 CREATE POLICY "allow_anon_select_analytics" ON public.michufit_analytics_events FOR SELECT TO anon, authenticated USING (true);`;
 
     const WIZ_STEP_NAMES = [
-      "1. Nombre", "2. Objetivo", "3. Sexo y Edad", "4. Altura y Peso",
-      "5. Meta y Ritmo", "6. Actividad", "7. Crear Cuenta"
+      "1. Nombre", "2. Objetivo", "3. Sexo/Edad", "4. Altura/Peso",
+      "5. Meta/Ritmo", "6. Actividad", "7. Dieta", "8. Salud/Intol.",
+      "9. Comidas/Ayuno", "10. Crear Cuenta"
     ];
     const TAB_NAMES = {
       "tab-diary": "📒 Diario",
@@ -791,11 +792,11 @@ CREATE POLICY "allow_anon_select_analytics" ON public.michufit_analytics_events 
         `;
       }).join("");
 
-      // 4. Radiografía 7 pasos del Wizard (normaliza intentos legacy de 25 pasos)
-      const normStep = (idx) => Math.max(0, Math.min(WIZ_STEP_NAMES.length - 1, idx > 6 ? 6 : idx));
+      // 4. Radiografía 10 pasos del Wizard (normaliza intentos legacy de 25 pasos)
+      const normStep = (idx) => Math.max(0, Math.min(WIZ_STEP_NAMES.length - 1, idx > 9 ? 9 : idx));
       document.getElementById("wizardHeaderSummary").textContent = `${wizTotal} iniciaron • ${wizDone} completaron (${wizConv}%) • ${wizTotal - wizDone} abandonos`;
       if (wizTotal === 0) {
-        document.getElementById("wizard25Box").innerHTML = `<div style="font-size:0.84rem;color:var(--text-muted);padding:10px 0;">Todavía no hay intentos nuevos del Wizard en este rango. Apenas alguien toque <strong>Comenzar</strong> en la app o web, acá vas a ver barra por barra los 7 pasos y exactamente dónde se detienen.</div>`;
+        document.getElementById("wizard25Box").innerHTML = `<div style="font-size:0.84rem;color:var(--text-muted);padding:10px 0;">Todavía no hay intentos nuevos del Wizard en este rango. Apenas alguien toque <strong>Comenzar</strong> en la app o web, acá vas a ver barra por barra los 10 pasos y exactamente dónde se detienen.</div>`;
       } else {
         const totalWizSteps = WIZ_STEP_NAMES.length;
         const reachCounts = Array.from({ length: totalWizSteps }, (_, idx) => ds.wizards.filter(w => normStep(w.maxStepIdx) >= idx).length);
