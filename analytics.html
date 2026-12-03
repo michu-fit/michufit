@@ -351,13 +351,8 @@ CREATE POLICY "allow_anon_insert_analytics" ON public.michufit_analytics_events 
 CREATE POLICY "allow_anon_select_analytics" ON public.michufit_analytics_events FOR SELECT TO anon, authenticated USING (true);`;
 
     const WIZ_STEP_NAMES = [
-      "1. Bienvenida Michu", "2. Nombre", "3. Saludo", "4. Estilo trato",
-      "5. Intro Objetivo", "6. Obj. principal", "7. Metas extra", "8. Intro Hábitos",
-      "9. Comidas/día", "10. Ventana ayuno", "11. Tipo dieta", "12. Alergias",
-      "13. Agua", "14. Intro Cuerpo", "15. Sexo", "16. Edad",
-      "17. Actividad", "18. Altura", "19. Peso actual", "20. Resumen IMC",
-      "21. Peso meta", "22. Ritmo semanal", "23. Confirmación", "24. Calculando IA",
-      "25. Crear Cuenta"
+      "1. Nombre", "2. Objetivo", "3. Sexo y Edad", "4. Altura y Peso",
+      "5. Meta y Ritmo", "6. Actividad", "7. Crear Cuenta"
     ];
     const TAB_NAMES = {
       "tab-diary": "📒 Diario",
@@ -796,13 +791,15 @@ CREATE POLICY "allow_anon_select_analytics" ON public.michufit_analytics_events 
         `;
       }).join("");
 
-      // 4. Radiografía 25 pasos del Wizard
+      // 4. Radiografía 7 pasos del Wizard (normaliza intentos legacy de 25 pasos)
+      const normStep = (idx) => Math.max(0, Math.min(WIZ_STEP_NAMES.length - 1, idx > 6 ? 6 : idx));
       document.getElementById("wizardHeaderSummary").textContent = `${wizTotal} iniciaron • ${wizDone} completaron (${wizConv}%) • ${wizTotal - wizDone} abandonos`;
       if (wizTotal === 0) {
-        document.getElementById("wizard25Box").innerHTML = `<div style="font-size:0.84rem;color:var(--text-muted);padding:10px 0;">Todavía no hay intentos nuevos del Wizard en este rango. Apenas alguien toque <strong>Comenzar</strong> en la app o web, acá vas a ver barra por barra los 25 pasos y exactamente dónde se detienen.</div>`;
+        document.getElementById("wizard25Box").innerHTML = `<div style="font-size:0.84rem;color:var(--text-muted);padding:10px 0;">Todavía no hay intentos nuevos del Wizard en este rango. Apenas alguien toque <strong>Comenzar</strong> en la app o web, acá vas a ver barra por barra los 7 pasos y exactamente dónde se detienen.</div>`;
       } else {
-        const reachCounts = Array.from({ length: 25 }, (_, idx) => ds.wizards.filter(w => w.maxStepIdx >= idx).length);
-        const dropCounts = Array.from({ length: 25 }, (_, idx) => ds.wizards.filter(w => !w.completed && w.maxStepIdx === idx).length);
+        const totalWizSteps = WIZ_STEP_NAMES.length;
+        const reachCounts = Array.from({ length: totalWizSteps }, (_, idx) => ds.wizards.filter(w => normStep(w.maxStepIdx) >= idx).length);
+        const dropCounts = Array.from({ length: totalWizSteps }, (_, idx) => ds.wizards.filter(w => !w.completed && normStep(w.maxStepIdx) === idx).length);
         const topDrops = dropCounts
           .map((c, idx) => ({ idx, c, name: WIZ_STEP_NAMES[idx] }))
           .filter(x => x.c > 0)

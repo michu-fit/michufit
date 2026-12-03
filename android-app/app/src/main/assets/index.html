@@ -18450,32 +18450,14 @@ Respondé en español rioplatense ("vos"), en 2 a 3 oraciones cortas y contunden
         return null;
       }
 
-      // Definición de las pantallas del Onboarding con Michu (sin renombrar a mapache)
+      // Wizard ágil de 7 pasos (~45s) para máxima conversión sin perder datos clave de TDEE/macros
       const BP_SCREENS = [
-        { id: "intro_mascot", seg: 0, skippable: false },
-        { id: "user_name", seg: 0, skippable: false },
-        { id: "fav_human", seg: 0, skippable: false },
-        { id: "talk_style", seg: 0, skippable: true },
-        { id: "sec1_intro", seg: 1, skippable: false },
+        { id: "user_name", seg: 1, skippable: false },
         { id: "main_goal", seg: 1, skippable: true },
-        { id: "extra_goals", seg: 1, skippable: true },
-        { id: "sec2_intro", seg: 2, skippable: false },
-        { id: "meals_per_day", seg: 2, skippable: true },
-        { id: "eating_window", seg: 2, skippable: true },
-        { id: "diet_type", seg: 2, skippable: true },
-        { id: "allergies", seg: 2, skippable: true },
-        { id: "water_habit", seg: 2, skippable: true },
-        { id: "sec3_intro", seg: 3, skippable: false },
-        { id: "gender", seg: 3, skippable: true },
-        { id: "age", seg: 3, skippable: true },
+        { id: "sex_age", seg: 2, skippable: true },
+        { id: "height_weight", seg: 2, skippable: true },
+        { id: "goal_weight_speed", seg: 3, skippable: true },
         { id: "activity_level", seg: 3, skippable: true },
-        { id: "height", seg: 3, skippable: true },
-        { id: "weight", seg: 3, skippable: true },
-        { id: "bmi_summary", seg: 3, skippable: true },
-        { id: "goal_weight", seg: 4, skippable: true },
-        { id: "goal_speed", seg: 4, skippable: true },
-        { id: "realistic_celebration", seg: 4, skippable: false },
-        { id: "building_plan", seg: 4, skippable: false },
         { id: "plan_ready", seg: 4, skippable: false }
       ];
 
@@ -18623,13 +18605,16 @@ Respondé en español rioplatense ("vos"), en 2 a 3 oraciones cortas y contunden
           return;
         }
 
-        // 2. USER NAME (00:05)
+        // 1. BIENVENIDA + NOMBRE DEL USUARIO (Paso 1 de 7)
         if (scr.id === "user_name") {
-          setHeaderBubble(`¡Encantado de conocerte! ¿Y vos cómo te llamás?`);
+          setHeaderBubble(`¡Hola! Soy Michu 🐱 En 45 segundos armamos tu plan de calorías y proteína. ¿Cómo te llamás?`);
           stage.innerHTML = `
-            <div class="bp-giant-input-wrap">
+            <div class="bp-giant-input-wrap" style="gap:10px;">
               <span class="bp-giant-label">Tu nombre o apodo</span>
               <input type="text" id="bpUserNameInp" class="bp-giant-input" value="${bpState.userName}" placeholder="Tu nombre" maxlength="32" autocomplete="name" enterkeyhint="next" />
+              <button type="button" id="btnBpQuickSkipAll" style="margin-top:6px;background:none;border:none;color:var(--text-muted);font-size:0.78rem;font-weight:700;text-decoration:underline;cursor:pointer;padding:6px 10px;">
+                ⚡ Saltar y configurar después ›
+              </button>
             </div>
           `;
           const inp = document.getElementById("bpUserNameInp");
@@ -18645,6 +18630,196 @@ Respondé en español rioplatense ("vos"), en 2 a 3 oraciones cortas y contunden
             });
             setTimeout(() => inp.focus(), 60);
           }
+          document.getElementById("btnBpQuickSkipAll")?.addEventListener("click", () => {
+            if (!String(bpState.userName || "").trim()) bpState.userName = "Campeón";
+            if (window.MichuAnalytics && typeof window.MichuAnalytics.trackWizardSkip === "function") {
+              window.MichuAnalytics.trackWizardSkip(bpState.stepIdx, "quick_skip_all");
+            }
+            bpNavDir = "next";
+            bpState.stepIdx = BP_SCREENS.length - 1;
+            renderBpWizardScreen();
+          });
+          return;
+        }
+
+        // 3. SEXO BIOLÓGICO + EDAD (Paso 3 de 7 — compacto en 1 pantalla)
+        if (scr.id === "sex_age") {
+          const uName = ((bpState.userName || "Campeón").trim().split(/\s+/)[0]) || "Campeón";
+          setHeaderBubble(`¡Genial, ${uName}! Contame tu sexo biológico y edad para ajustar tu metabolismo base.`);
+          stage.innerHTML = `
+            <div style="display:flex;flex-direction:column;gap:14px;">
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+                <button type="button" class="bp-choice-card ${bpState.sex === "female" ? "selected" : ""}" data-bp-sex="female" style="justify-content:center;flex-direction:column;gap:6px;padding:16px 10px;text-align:center;">
+                  <span style="font-size:1.75rem;">👩</span>
+                  <strong style="font-size:0.95rem;">Femenino</strong>
+                </button>
+                <button type="button" class="bp-choice-card ${bpState.sex === "male" ? "selected" : ""}" data-bp-sex="male" style="justify-content:center;flex-direction:column;gap:6px;padding:16px 10px;text-align:center;">
+                  <span style="font-size:1.75rem;">👨</span>
+                  <strong style="font-size:0.95rem;">Masculino</strong>
+                </button>
+              </div>
+              <div style="background:var(--bg-card);border:1.5px solid var(--border);border-radius:16px;padding:14px;display:flex;flex-direction:column;align-items:center;gap:8px;">
+                <span style="font-size:0.78rem;font-weight:800;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.04em;">Tu edad (años)</span>
+                <div style="display:flex;align-items:center;gap:14px;">
+                  <button type="button" class="btn btn-sm" id="btnBpAgeMinus" style="width:42px;height:42px;border-radius:12px;font-size:1.2rem;font-weight:900;justify-content:center;">−</button>
+                  <input type="number" id="bpCompactAgeInp" min="15" max="95" value="${bpState.age}" inputmode="numeric" style="width:88px;text-align:center;font-size:1.8rem;font-weight:900;padding:6px;border-radius:12px;border:1.5px solid var(--accent);background:var(--bg);color:var(--text);" />
+                  <button type="button" class="btn btn-sm" id="btnBpAgePlus" style="width:42px;height:42px;border-radius:12px;font-size:1.2rem;font-weight:900;justify-content:center;">+</button>
+                </div>
+              </div>
+            </div>
+          `;
+          stage.querySelectorAll("[data-bp-sex]").forEach(btn => {
+            btn.addEventListener("click", () => {
+              bpState.sex = btn.getAttribute("data-bp-sex") || "male";
+              stage.querySelectorAll("[data-bp-sex]").forEach(b => b.classList.toggle("selected", b === btn));
+            });
+          });
+          const ageInp = document.getElementById("bpCompactAgeInp");
+          const setAge = (v) => {
+            const clamped = Math.max(15, Math.min(95, Math.round(Number(v) || 30)));
+            bpState.age = clamped;
+            if (ageInp) ageInp.value = String(clamped);
+          };
+          ageInp?.addEventListener("input", () => {
+            const n = Number(ageInp.value);
+            if (n >= 15 && n <= 95) bpState.age = Math.round(n);
+          });
+          document.getElementById("btnBpAgeMinus")?.addEventListener("click", () => setAge((Number(ageInp?.value) || bpState.age) - 1));
+          document.getElementById("btnBpAgePlus")?.addEventListener("click", () => setAge((Number(ageInp?.value) || bpState.age) + 1));
+          return;
+        }
+
+        // 4. ALTURA + PESO ACTUAL (Paso 4 de 7 — compacto con IMC en vivo)
+        if (scr.id === "height_weight") {
+          setHeaderBubble(`¿Cuánto medís y cuánto pesás hoy? Con eso calculamos tu gasto diario exacto.`);
+          const curW = getBpWeight();
+          const renderBmiPill = () => {
+            const bmi = getBpBmi();
+            const cat = getBpBmiCategory(bmi);
+            const pill = document.getElementById("bpCompactBmiPill");
+            if (pill) {
+              pill.innerHTML = `IMC actual: <strong>${bmi}</strong> • <span style="color:${cat.color};font-weight:800;">${cat.label}</span>`;
+            }
+          };
+          stage.innerHTML = `
+            <div style="display:flex;flex-direction:column;gap:12px;">
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+                <div style="background:var(--bg-card);border:1.5px solid var(--border);border-radius:16px;padding:13px;display:flex;flex-direction:column;gap:6px;align-items:center;">
+                  <label for="bpCompactHeightInp" style="font-size:0.76rem;font-weight:800;color:var(--text-muted);text-transform:uppercase;">📏 Altura (cm)</label>
+                  <input type="number" id="bpCompactHeightInp" min="130" max="225" value="${bpState.height}" inputmode="numeric" style="width:100%;text-align:center;font-size:1.65rem;font-weight:900;padding:8px;border-radius:12px;border:1.5px solid var(--border);background:var(--bg);color:var(--text);" />
+                </div>
+                <div style="background:var(--bg-card);border:1.5px solid var(--border);border-radius:16px;padding:13px;display:flex;flex-direction:column;gap:6px;align-items:center;">
+                  <label for="bpCompactWeightInp" style="font-size:0.76rem;font-weight:800;color:var(--text-muted);text-transform:uppercase;">⚖️ Peso actual (kg)</label>
+                  <input type="number" id="bpCompactWeightInp" min="35" max="240" step="0.1" value="${curW}" inputmode="decimal" style="width:100%;text-align:center;font-size:1.65rem;font-weight:900;padding:8px;border-radius:12px;border:1.5px solid var(--accent);background:var(--bg);color:var(--text);" />
+                </div>
+              </div>
+              <div id="bpCompactBmiPill" style="text-align:center;font-size:0.82rem;padding:8px 12px;border-radius:12px;background:var(--bg-card);border:1px solid var(--border);color:var(--text-muted);"></div>
+            </div>
+          `;
+          renderBmiPill();
+          const hInp = document.getElementById("bpCompactHeightInp");
+          const wInp = document.getElementById("bpCompactWeightInp");
+          const syncWeightToState = (raw) => {
+            const num = Number(String(raw || "").replace(",", "."));
+            if (isFinite(num) && num >= 35 && num <= 240) {
+              const rounded = Math.round(num * 10) / 10;
+              bpState.weightInt = Math.floor(rounded);
+              bpState.weightDec = Math.round((rounded - bpState.weightInt) * 10);
+              // Ajustar meta por defecto coherente con objetivo si el usuario aún no tocó peso meta
+              if (!bpState._goalWeightTouched) {
+                const defGoal = bpState.mainGoal === "gain" ? rounded + 4 : (bpState.mainGoal === "maintain" ? rounded : Math.max(45, rounded - 5));
+                const gR = Math.round(defGoal * 10) / 10;
+                bpState.goalWeightInt = Math.floor(gR);
+                bpState.goalWeightDec = Math.round((gR - bpState.goalWeightInt) * 10);
+              }
+              renderBmiPill();
+            }
+          };
+          hInp?.addEventListener("input", () => {
+            const n = Number(hInp.value);
+            if (n >= 130 && n <= 225) { bpState.height = Math.round(n); renderBmiPill(); }
+          });
+          wInp?.addEventListener("input", () => syncWeightToState(wInp.value));
+          return;
+        }
+
+        // 5. PESO OBJETIVO + RITMO SEMANAL (Paso 5 de 7 — compacto en 1 pantalla)
+        if (scr.id === "goal_weight_speed") {
+          const curW = getBpWeight();
+          if (!bpState._goalWeightTouched) {
+            const defGoal = bpState.mainGoal === "gain" ? curW + 4 : (bpState.mainGoal === "maintain" ? curW : Math.max(45, curW - 5));
+            const gR = Math.round(defGoal * 10) / 10;
+            bpState.goalWeightInt = Math.floor(gR);
+            bpState.goalWeightDec = Math.round((gR - bpState.goalWeightInt) * 10);
+          }
+          const goalW = getBpGoalWeight();
+          const isMaint = bpState.mainGoal === "maintain";
+          setHeaderBubble(isMaint ? `Confirmá tu peso de mantenimiento (podés ajustarlo si querés recomponer).` : `¿A qué peso querés llegar y a qué ritmo te sentís cómodo(a)?`);
+
+          const speeds = bpState.mainGoal === "gain"
+            ? [
+                { rate: 0.25, label: "🌿 Limpio", sub: "+0.25 kg/sem" },
+                { rate: 0.4, label: "⚡ Recomendado", sub: "+0.4 kg/sem" },
+                { rate: 0.6, label: "🔥 Volumen", sub: "+0.6 kg/sem" }
+              ]
+            : [
+                { rate: 0.35, label: "🌿 Suave", sub: "-0.35 kg/sem" },
+                { rate: 0.5, label: "⚡ Recomendado", sub: "-0.5 kg/sem" },
+                { rate: 0.75, label: "🔥 Intensivo", sub: "-0.75 kg/sem" }
+              ];
+
+          stage.innerHTML = `
+            <div style="display:flex;flex-direction:column;gap:12px;">
+              <div style="background:var(--bg-card);border:1.5px solid var(--border);border-radius:16px;padding:13px;display:flex;flex-direction:column;gap:6px;align-items:center;">
+                <label for="bpCompactGoalWInp" style="font-size:0.76rem;font-weight:800;color:var(--text-muted);text-transform:uppercase;">🎯 Peso objetivo (kg) • Hoy: ${curW} kg</label>
+                <input type="number" id="bpCompactGoalWInp" min="35" max="220" step="0.1" value="${goalW}" inputmode="decimal" style="width:150px;text-align:center;font-size:1.75rem;font-weight:900;padding:8px;border-radius:12px;border:1.5px solid var(--accent);background:var(--bg);color:var(--text);" />
+              </div>
+              ${isMaint ? "" : `
+                <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;">
+                  ${speeds.map(sp => `
+                    <button type="button" class="bp-choice-card ${Math.abs((bpState.weeklyRateKg || 0.5) - sp.rate) < 0.08 ? "selected" : ""}" data-bp-rate="${sp.rate}" style="flex-direction:column;justify-content:center;text-align:center;padding:11px 6px;gap:3px;">
+                      <strong style="font-size:0.8rem;">${sp.label}</strong>
+                      <span style="font-size:0.7rem;color:var(--text-muted);font-weight:700;">${sp.sub}</span>
+                    </button>
+                  `).join("")}
+                </div>
+              `}
+              <div id="bpCompactEtaLine" style="text-align:center;font-size:0.79rem;color:var(--accent);font-weight:800;"></div>
+            </div>
+          `;
+
+          const updateEta = () => {
+            const el = document.getElementById("bpCompactEtaLine");
+            if (!el) return;
+            const g = getBpGoalWeight();
+            const diff = Math.abs(g - curW);
+            if (diff < 0.3) {
+              el.textContent = "✨ Objetivo de mantenimiento y recomposición corporal";
+            } else {
+              el.textContent = `📅 Meta estimada: ${getBpEtaDateStr()} (${diff.toFixed(1)} kg)`;
+            }
+          };
+          updateEta();
+
+          document.getElementById("bpCompactGoalWInp")?.addEventListener("input", (e) => {
+            const num = Number(String(e.target.value || "").replace(",", "."));
+            if (isFinite(num) && num >= 35 && num <= 220) {
+              bpState._goalWeightTouched = true;
+              const r = Math.round(num * 10) / 10;
+              bpState.goalWeightInt = Math.floor(r);
+              bpState.goalWeightDec = Math.round((r - bpState.goalWeightInt) * 10);
+              if (r < curW - 0.5) bpState.mainGoal = "lose";
+              else if (r > curW + 0.5) bpState.mainGoal = "gain";
+              updateEta();
+            }
+          });
+          stage.querySelectorAll("[data-bp-rate]").forEach(btn => {
+            btn.addEventListener("click", () => {
+              bpState.weeklyRateKg = Number(btn.getAttribute("data-bp-rate")) || 0.5;
+              stage.querySelectorAll("[data-bp-rate]").forEach(b => b.classList.toggle("selected", b === btn));
+              updateEta();
+            });
+          });
           return;
         }
 
@@ -19760,43 +19935,16 @@ Respondé en español rioplatense ("vos"), en 2 a 3 oraciones cortas y contunden
               </h2>
             </div>
 
-            <!-- Curva SVG Animada de Progreso Proyectado -->
-            <div style="background:var(--bg-card);border:1.5px solid var(--border);border-radius:16px;padding:10px 12px;">
-              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;flex-wrap:wrap;gap:4px;">
-                <strong style="font-size:0.82rem;">${isGain ? "Curva proyectada" : "Proyección real"}</strong>
-                <span class="chip" style="background:var(--accent-soft);color:var(--accent);font-weight:800;font-size:0.71rem;">
-                  🎯 ${calc.targetKcal} kcal (${isGain ? `+${calc.surplus} superávit` : (isMaint ? `mantenimiento` : `-${calc.deficit} déficit`)}) • 🥩 ${calc.proteinG}g P • 🍚 ${calc.carbsG}g C • 🥑 ${calc.fatG}g G
-                </span>
-              </div>
+            <!-- Resumen compacto del Plan + Crear Cuenta bien visible arriba (evita abandono por scroll) -->
+            <div style="background:var(--bg-card);border:1.5px solid var(--border);border-radius:14px;padding:9px 11px;text-align:center;">
+              <span class="chip" style="background:var(--accent-soft);color:var(--accent);font-weight:800;font-size:0.74rem;">
+                🎯 ${calc.targetKcal} kcal/día (${isGain ? `+${calc.surplus} superávit` : (isMaint ? `mantenimiento` : `-${calc.deficit} déficit`)}) • 🥩 ${calc.proteinG}g P • 🍚 ${calc.carbsG}g C • 🥑 ${calc.fatG}g G
+              </span>
               ${wasFloorProtected ? `
-                <div style="background:rgba(245,158,11,0.14);border:1px solid rgba(245,158,11,0.4);border-radius:10px;padding:6px 9px;margin-bottom:6px;font-size:0.73rem;color:var(--text);">
-                  🛡️ <strong>Protección metabólica activa:</strong> Michu fijó tu piso seguro en <strong>${calc.targetKcal} kcal/día</strong> (-${calc.deficit} kcal reales sobre tus ${calc.tdee} kcal) para proteger tu masa muscular y hormonas.
+                <div style="background:rgba(245,158,11,0.14);border:1px solid rgba(245,158,11,0.4);border-radius:9px;padding:5px 8px;margin-top:6px;font-size:0.71rem;color:var(--text);">
+                  🛡️ Piso seguro activo en <strong>${calc.targetKcal} kcal/día</strong> para proteger tu masa muscular.
                 </div>
               ` : ""}
-              <svg viewBox="0 0 320 100" style="width:100%;height:auto;overflow:visible;">
-                <defs>
-                  <linearGradient id="bpCurveGrad" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stop-color="${curveColor}" stop-opacity="0.30"/>
-                    <stop offset="100%" stop-color="${curveColor}" stop-opacity="0.0"/>
-                  </linearGradient>
-                </defs>
-                <path d="${curvePathArea}" fill="url(#bpCurveGrad)"/>
-                <path d="${curvePathLine}" fill="none" stroke="${curveColor}" stroke-width="4" stroke-linecap="round"
-                  style="stroke-dasharray:400;stroke-dashoffset:400;animation:bpDrawCurve 1.2s ease forwards;"/>
-                <circle cx="24" cy="${startY}" r="5.5" fill="var(--bg)" stroke="#94a3b8" stroke-width="3"/>
-                <text x="24" y="${startY - 9}" font-size="11" font-weight="900" fill="var(--text)">${curW} kg</text>
-                <rect x="202" y="${badgeY}" width="54" height="20" rx="6" fill="${curveColor}"/>
-                <text x="229" y="${badgeY + 14}" font-size="10.5" font-weight="900" fill="#ffffff" text-anchor="middle">${goalW} kg</text>
-                <circle cx="230" cy="${endY}" r="5.5" fill="${curveColor}" stroke="#fff" stroke-width="2.2"/>
-                <text x="24" y="98" font-size="9.5" fill="var(--text-muted)">Hoy</text>
-                <text x="230" y="98" font-size="9.5" fill="${curveColor}" font-weight="800" text-anchor="middle">${isMaint ? "Constante" : etaStr}</text>
-              </svg>
-            </div>
-
-            <!-- Síntesis IA de todo lo cargado en el Wizard -->
-            <div style="background:var(--bg-card);border:1px solid var(--border);border-radius:15px;padding:9px 12px;display:flex;flex-direction:column;gap:4px;">
-              <strong style="font-size:0.76rem;color:var(--accent);letter-spacing:0.02em;">🧠 CÓMO MICHU ADAPTÓ TU PLAN A TUS RESPUESTAS:</strong>
-              ${ev.personalizedBullets.map(b => `<div style="font-size:0.73rem;color:var(--text-muted);line-height:1.35;">${b}</div>`).join("")}
             </div>
 
             <!-- Datos de acceso para guardar la cuenta -->
@@ -26291,31 +26439,35 @@ Respondé en español rioplatense ("vos"), en 2 a 3 oraciones cortas y contunden
     // =========================================================================
     (function setupMichuOwnAnalytics() {
       const WIZ_STEP_LABELS = {
-        intro_mascot: "1. Bienvenida Michu",
-        user_name: "2. Nombre del usuario",
-        fav_human: "3. Saludo personalizado",
-        talk_style: "4. Estilo de trato",
-        sec1_intro: "5. Intro Bloque 1 (Objetivo)",
-        main_goal: "6. Objetivo principal",
-        extra_goals: "7. Metas adicionales",
-        sec2_intro: "8. Intro Bloque 2 (Hábitos)",
-        meals_per_day: "9. Comidas por día",
-        eating_window: "10. Ventana horaria / Ayuno",
-        diet_type: "11. Tipo de alimentación",
-        allergies: "12. Alergias e intolerancias",
-        water_habit: "13. Hábito de agua",
-        sec3_intro: "14. Intro Bloque 3 (Cuerpo)",
-        gender: "15. Sexo biológico",
-        age: "16. Edad (ruleta)",
-        activity_level: "17. Nivel de actividad",
-        height: "18. Altura (ruleta)",
-        weight: "19. Peso actual (ruleta)",
-        bmi_summary: "20. Resumen IMC",
-        goal_weight: "21. Peso objetivo (ruleta)",
-        goal_speed: "22. Ritmo semanal",
-        realistic_celebration: "23. Confirmación realista",
-        building_plan: "24. Calculando plan IA",
-        plan_ready: "25. Crear cuenta (Email / Google)"
+        user_name: "1. Nombre y bienvenida",
+        main_goal: "2. Objetivo principal",
+        sex_age: "3. Sexo y edad",
+        height_weight: "4. Altura y peso",
+        goal_weight_speed: "5. Peso objetivo y ritmo",
+        activity_level: "6. Nivel de actividad",
+        plan_ready: "7. Plan listo y Crear cuenta",
+        // Compatibilidad histórica (wizard anterior de 25 pasos)
+        intro_mascot: "Bienvenida Michu (legacy)",
+        fav_human: "Saludo (legacy)",
+        talk_style: "Estilo trato (legacy)",
+        sec1_intro: "Intro Objetivo (legacy)",
+        extra_goals: "Metas extra (legacy)",
+        sec2_intro: "Intro Hábitos (legacy)",
+        meals_per_day: "Comidas/día (legacy)",
+        eating_window: "Ventana ayuno (legacy)",
+        diet_type: "Tipo dieta (legacy)",
+        allergies: "Alergias (legacy)",
+        water_habit: "Agua (legacy)",
+        sec3_intro: "Intro Cuerpo (legacy)",
+        gender: "Sexo (legacy)",
+        age: "Edad (legacy)",
+        height: "Altura (legacy)",
+        weight: "Peso (legacy)",
+        bmi_summary: "Resumen IMC (legacy)",
+        goal_weight: "Peso meta (legacy)",
+        goal_speed: "Ritmo (legacy)",
+        realistic_celebration: "Confirmación (legacy)",
+        building_plan: "Calculando IA (legacy)"
       };
 
       const TAB_LABELS = {
@@ -27239,7 +27391,7 @@ Respondé en español rioplatense ("vos"), en 2 a 3 oraciones cortas y contunden
           wizState.dirty = true;
           emitAnalyticsEvent("wizard_complete", {
             screen: "wizard:plan_ready",
-            stepIdx: 24,
+            stepIdx: 6,
             durationSec: Math.max(1, Math.round((Date.now() - (wizState.startedAt || Date.now())) / 1000)),
             meta: { wid: wizState.wid, nameHint: wizState.nameHint, via: wizState.completedVia }
           }, false);
