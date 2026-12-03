@@ -288,26 +288,153 @@ function ensureTodayRecord(td: any, dateKey: string) {
   return d;
 }
 
+function computeNavyLeanKg(td: any, prof: any): number | null {
+  const mLogs = Array.isArray(td?.measurementsLog)
+    ? [...td.measurementsLog].filter((m: any) => m && m.date).sort((a: any, b: any) => String(a.date).localeCompare(String(b.date)))
+    : [];
+  if (!mLogs.length) return null;
+  const sex = prof.sex || "male";
+  const height = Number(prof.height) || 172;
+  const curW = Number(prof.weight) || 78;
+  for (let i = mLogs.length - 1; i >= 0; i--) {
+    const entry = mLogs[i];
+    const weight = curW;
+    const neck = Number(entry.neck) || 0;
+    const waist = Number(entry.waist) || 0;
+    const hip = Number(entry.hip) || 0;
+    let bfPct: number | null = null;
+    if (sex === "female") {
+      if (neck >= 20 && waist >= 45 && hip >= 55 && (waist + hip - neck) > 15 && height >= 110) {
+        const raw = 495 / (1.29579 - 0.35004 * Math.log10(waist + hip - neck) + 0.22100 * Math.log10(height)) - 450;
+        if (isFinite(raw)) bfPct = Math.round(Math.max(8, Math.min(60, raw)) * 10) / 10;
+      }
+    } else {
+      if (neck >= 22 && waist >= 45 && (waist - neck) > 8 && height >= 110) {
+        const raw = 495 / (1.0324 - 0.19077 * Math.log10(waist - neck) + 0.15456 * Math.log10(height)) - 450;
+        if (isFinite(raw)) bfPct = Math.round(Math.max(4, Math.min(55, raw)) * 10) / 10;
+      }
+    }
+    if (bfPct !== null) {
+      const leanKg = Math.round(weight * (1 - bfPct / 100) * 10) / 10;
+      if (leanKg > 20) return leanKg;
+    }
+  }
+  return null;
+}
+
+function computeAdaptiveTdeeReal(td: any, formulaTdee: number, bmr: number) {
+  const daysMap = td?.days || {};
+  const wLogsRaw = Array.isArray(td?.weightLog) ? [...td.weightLog] : [];
+  const nowMs = Date.now();
+  const maxWindowDays = 21;
+
+  const validWeights = wLogsRaw
+    .filter((x: any) => x && x.date && Number(x.weight) > 30)
+    .sort((a: any, b: any) => String(a.date).localeCompare(String(b.date)));
+
+  let ema: number | null = null;
+  const trendPoints = validWeights.map((pt: any) => {
+    const wNum = Number(pt.weight);
+    ema = ema === null ? wNum : (0.35 * wNum + 0.65 * ema);
+    return { date: pt.date, ms: Date.parse(pt.date + "T12:00:00"), rawW: wNum, trendW: ema };
+  }).filter((pt: any) => !isNaN(pt.ms) && (nowMs - pt.ms) <= (maxWindowDays + 7) * 86400000);
+
+  const validFoodDays: Array<{ netKcal: number }> = [];
+  for (const [dKey, dRec] of Object.entries<any>(daysMap)) {
+    const dMs = Date.parse(dKey + "T12:00:00");
+    if (isNaN(dMs) || (nowMs - dMs) > maxWindowDays * 86400000 || dMs > nowMs + 86400000) continue;
+    const meals = Array.isArray(dRec?.meals) ? dRec.meals : [];
+    let kcalSum = 0;
+    for (const m of meals) {
+      if (m && m.planned && !m.consumed && m.checked !== true) continue;
+      kcalSum += Number(m.kcal) || 0;
+    }
+    if (kcalSum >= 750) {
+      const exKcal = Number(dRec.exerciseKcal) || 0;
+      validFoodDays.push({ netKcal: kcalSum - exKcal });
+    }
+  }
+
+  const foodDaysCount = validFoodDays.length;
+  const firstW = trendPoints.length >= 2 ? trendPoints[0] : null;
+  const lastW = trendPoints.length >= 2 ? trendPoints[trendPoints.length - 1] : null;
+  const weightSpanDays = (firstW && lastW) ? Math.max(0, Math.round((lastW.ms - firstW.ms) / 86400000)) : 0;
+
+  if (foodDaysCount < 5 || trendPoints.length < 2 || weightSpanDays < 5 || !firstW || !lastW) {
+    return { ready: false, blendedTdee: formulaTdee };
+  }
+
+  const avgNetKcal = validFoodDays.reduce((a, x) => a + x.netKcal, 0) / foodDaysCount;
+  const deltaKgPerDay = (lastW.trendW - firstW.trendW) / weightSpanDays;
+  const rawEmpiricalTdee = Math.round(avgNetKcal - (deltaKgPerDay * 7700));
+  const confidence = Math.min(0.85, Math.max(0.45, foodDaysCount / 14));
+  const minPhysio = Math.round(bmr * 0.78);
+  const maxPhysio = Math.round(formulaTdee * 1.35);
+  const clampedEmpirical = Math.max(minPhysio, Math.min(maxPhysio, rawEmpiricalTdee));
+  const blendedTdee = Math.round(clampedEmpirical * confidence + formulaTdee * (1 - confidence));
+  return { ready: true, blendedTdee };
+}
+
 function computeDayStats(td: any, dateKey: string) {
   const p = td.profile || {};
   const d = ensureTodayRecord(td, dateKey);
-  const consumedMeals = d.meals.filter((m: any) => !(m.planned && m.checked === false));
+  const consumedMeals = d.meals.filter((m: any) => !(m.planned && !m.consumed && m.checked !== true));
   const kcal = Math.round(consumedMeals.reduce((s: number, m: any) => s + (Number(m.kcal) || 0), 0));
   const prot = Math.round(consumedMeals.reduce((s: number, m: any) => s + (Number(m.p) || 0), 0) * 10) / 10;
   const carb = Math.round(consumedMeals.reduce((s: number, m: any) => s + (Number(m.c) || 0), 0) * 10) / 10;
   const fat = Math.round(consumedMeals.reduce((s: number, m: any) => s + (Number(m.f) || 0), 0) * 10) / 10;
   const exKcal = Math.round(Number(d.exerciseKcal) || d.exercises.reduce((s: number, e: any) => s + (Number(e.kcal) || 0), 0));
 
-  // Cálculo Mifflin-St Jeor + déficit objetivo (mismo criterio que la app)
+  // Cálculo idéntico a computeNutritionTargets() de michufit_app.html
   const w = Number(p.weight) || 75;
   const h = Number(p.height) || 170;
-  const age = Number(p.age) || 35;
+  const age = Number(p.age) || 30;
   const act = Number(p.activity) || 1.375;
-  const bmr = p.sex === "female" ? (10 * w + 6.25 * h - 5 * age - 161) : (10 * w + 6.25 * h - 5 * age + 5);
-  const tdee = Math.round(bmr * act);
-  const deficit = Number(p.customDeficit) || (p.deficitType === "aggressive" ? 500 : p.deficitType === "surplus" ? -250 : 300);
-  const targetKcal = Math.max(1200, Math.round(tdee - deficit + exKcal));
-  const targetProt = Math.round(w * 1.6);
+  const metMode = p.metabolicMode || "standard";
+  const sexOffset = p.sex === "female" ? -161 : 5;
+  const bmr = Math.round(10 * w + 6.25 * h - 5 * age + sexOffset);
+  const formulaTdee = Math.round(bmr * act);
+  const adaptiveInfo = computeAdaptiveTdeeReal(td, formulaTdee, bmr);
+
+  let tdee = formulaTdee;
+  if (metMode === "thrifty_mild") tdee = Math.round(formulaTdee * 0.91);
+  else if (metMode === "thrifty_strong") tdee = Math.round(formulaTdee * 0.85);
+  else if (metMode === "fast") tdee = Math.round(formulaTdee * 1.09);
+  else if (metMode === "adaptive") tdee = adaptiveInfo.ready ? adaptiveInfo.blendedTdee : Math.round(formulaTdee * 0.92);
+
+  let deficit = 500;
+  if (p.deficitType === "light") deficit = 300;
+  else if (p.deficitType === "recommended") deficit = 500;
+  else if (p.deficitType === "aggressive") deficit = 750;
+  else if (p.deficitType === "maintain") deficit = 0;
+  else if (p.deficitType === "surplus_lean") deficit = -300;
+  else if (p.deficitType === "surplus_recommended") deficit = -450;
+  else if (p.deficitType === "surplus_aggressive") deficit = -650;
+  else if (p.deficitType === "custom_surplus") deficit = -Math.abs(Number(p.customDeficit) || 350);
+  else if (p.deficitType === "custom") deficit = Number(p.customDeficit) || 500;
+
+  const isThriftyActive = tdee < formulaTdee - 80;
+  const minSafe = p.sex === "female"
+    ? (isThriftyActive ? 1150 : 1200)
+    : (isThriftyActive ? 1350 : 1450);
+  const baseTargetKcal = Math.max(minSafe, tdee - deficit);
+  const isSurplus = (tdee - baseTargetKcal) < 0;
+  const targetKcal = baseTargetKcal + exKcal;
+
+  // Meta de proteína idéntica a la app (por Masa Magra Navy si existe)
+  const leanKg = computeNavyLeanKg(td, p);
+  const usingLeanMass = Boolean(leanKg && leanKg > 20);
+  let targetProt = 140;
+  if (p.macroPreset === "high_protein") {
+    targetProt = usingLeanMass ? Math.round((leanKg as number) * 2.1) : Math.round(w * 2.0);
+  } else if (p.macroPreset === "balanced") {
+    if (usingLeanMass) targetProt = Math.round((leanKg as number) * 1.8);
+    else if (isSurplus) targetProt = Math.round(w * 1.9);
+    else targetProt = Math.round((baseTargetKcal * 0.30) / 4);
+  } else {
+    targetProt = usingLeanMass ? Math.round((leanKg as number) * 2.2) : Math.round((baseTargetKcal * 0.35) / 4);
+  }
+
   const remKcal = targetKcal - kcal;
   const remProt = Math.max(0, Math.round(targetProt - prot));
   return {
@@ -316,6 +443,7 @@ function computeDayStats(td: any, dateKey: string) {
     carb,
     fat,
     exKcal,
+    tdee,
     targetKcal,
     targetProt,
     remKcal,
