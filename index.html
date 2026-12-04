@@ -1235,13 +1235,14 @@
 
     .bp-stage-body {
       flex: 1;
+      min-height: 0;
       display: flex;
       flex-direction: column;
-      justify-content: center;
+      justify-content: flex-start;
       gap: 10px;
       overflow-y: auto;
       overflow-x: hidden;
-      padding: 2px 2px;
+      padding: 8px 2px 14px;
     }
 
     .bp-stage-body.nav-next {
@@ -18833,6 +18834,7 @@ Respondé en español rioplatense ("vos"), en 2 a 3 oraciones cortas y contunden
         const nextBtn = document.getElementById("bpWizNextBtn");
 
         if (!stage) return;
+        stage.scrollTop = 0;
         // Animación direccional moderna al cambiar de paso
         stage.classList.remove("nav-next", "nav-prev");
         void stage.offsetWidth;
