@@ -3285,6 +3285,43 @@
                   Tocá un vaso (250 ml) para sumar o quitar agua. Estar hidratado evita confundir sed con hambre.
                 </p>
                 <div class="water-cups" id="waterCupsGrid"></div>
+                <div id="waterReminderBox" style="margin-top:12px;padding:10px 12px;border-radius:12px;background:var(--bg-elev);border:1px solid var(--border);display:flex;flex-direction:column;gap:8px;">
+                  <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+                    <label for="chkWaterReminderEnabled" style="display:flex;align-items:center;gap:7px;cursor:pointer;font-size:0.8rem;font-weight:800;color:var(--text);">
+                      <span>🔔 Recordatorio para tomar agua</span>
+                    </label>
+                    <input type="checkbox" id="chkWaterReminderEnabled" style="width:18px;height:18px;accent-color:var(--accent);cursor:pointer;" />
+                  </div>
+                  <div id="waterReminderOptionsRow" style="display:none;flex-direction:column;gap:7px;">
+                    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+                      <div class="field" style="margin:0;">
+                        <label for="selWaterReminderInterval" style="font-size:0.7rem;">Frecuencia</label>
+                        <select id="selWaterReminderInterval" style="padding:6px 8px;font-size:0.78rem;">
+                          <option value="60">Cada 1 hora</option>
+                          <option value="90">Cada 1 h 30 m</option>
+                          <option value="120" selected>Cada 2 horas</option>
+                          <option value="180">Cada 3 horas</option>
+                        </select>
+                      </div>
+                      <div class="field" style="margin:0;">
+                        <label for="selWaterReminderHours" style="font-size:0.7rem;">Horario activo</label>
+                        <select id="selWaterReminderHours" style="padding:6px 8px;font-size:0.78rem;">
+                          <option value="8-20">08:00 a 20:00</option>
+                          <option value="9-21" selected>09:00 a 21:00</option>
+                          <option value="10-22">10:00 a 22:00</option>
+                        </select>
+                      </div>
+                    </div>
+                    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+                      <span id="waterReminderHintText" style="font-size:0.71rem;color:var(--text-muted);line-height:1.3;flex:1;min-width:160px;">
+                        Se silencia sola al llegar a tu meta de vasos del día y nunca suena de noche.
+                      </span>
+                      <button type="button" class="btn btn-sm" id="btnTestWaterReminder" style="padding:4px 9px;font-size:0.72rem;white-space:nowrap;">
+                        🧪 Probar en 5s
+                      </button>
+                    </div>
+                  </div>
+                </div>
               </div>
             </div>
 
@@ -28299,6 +28336,129 @@ Respondé en español rioplatense ("vos"), en 2 a 3 oraciones cortas y contunden
           return r;
         };
       }
+    })();
+
+    // =========================================================================
+    // RECORDATORIO NATIVO DE AGUA (ANDROID v1.20+ SIN PERMISOS EXTRA)
+    // =========================================================================
+    (function setupWaterReminderUI() {
+      function hasNativeWaterBridge() {
+        return Boolean(window.MichuAndroidHealth && typeof window.MichuAndroidHealth.configureWaterReminder === "function");
+      }
+
+      function getWaterReminderCfg() {
+        const saved = (appData && appData.profile && appData.profile.waterReminder) || {};
+        return {
+          enabled: Boolean(saved.enabled),
+          intervalMin: Number(saved.intervalMin) || 120,
+          startHour: Number(saved.startHour) || 9,
+          endHour: Number(saved.endHour) || 21
+        };
+      }
+
+      function getTodayWaterStats() {
+        const dKey = todayStr();
+        const day = (appData && appData.days && appData.days[dKey]) || {};
+        const glasses = Number(day.water) || 0;
+        const goal = Number(appData?.profile?.waterGoal) || 8;
+        return { dKey, glasses, goal };
+      }
+
+      function pushWaterConfigToNative(cfg) {
+        if (!hasNativeWaterBridge()) return;
+        const { dKey, glasses, goal } = getTodayWaterStats();
+        try {
+          window.MichuAndroidHealth.configureWaterReminder(
+            Boolean(cfg.enabled),
+            Number(cfg.intervalMin) || 120,
+            Number(cfg.startHour) || 9,
+            Number(cfg.endHour) || 21,
+            glasses,
+            goal,
+            dKey
+          );
+        } catch (_) {}
+      }
+
+      function syncWaterProgressToNative() {
+        if (window.MichuAndroidHealth && typeof window.MichuAndroidHealth.syncWaterProgress === "function") {
+          const { dKey, glasses, goal } = getTodayWaterStats();
+          try {
+            window.MichuAndroidHealth.syncWaterProgress(glasses, goal, dKey);
+          } catch (_) {}
+        }
+      }
+
+      function renderWaterReminderControls() {
+        const chk = document.getElementById("chkWaterReminderEnabled");
+        const row = document.getElementById("waterReminderOptionsRow");
+        const selInt = document.getElementById("selWaterReminderInterval");
+        const selHrs = document.getElementById("selWaterReminderHours");
+        const hint = document.getElementById("waterReminderHintText");
+        const btnTest = document.getElementById("btnTestWaterReminder");
+        if (!chk || !row) return;
+
+        const cfg = getWaterReminderCfg();
+        chk.checked = cfg.enabled;
+        row.style.display = cfg.enabled ? "flex" : "none";
+        if (selInt) selInt.value = String(cfg.intervalMin);
+        if (selHrs) selHrs.value = `${cfg.startHour}-${cfg.endHour}`;
+
+        const isAndroidWV = Boolean(window.MichuAndroidHealth && typeof window.MichuAndroidHealth.requestAndReadTodayHealth === "function");
+        if (hasNativeWaterBridge()) {
+          if (hint) hint.textContent = "Se silencia sola al llegar a tu meta de vasos hoy y nunca suena de noche.";
+          if (btnTest) btnTest.style.display = "inline-flex";
+        } else if (isAndroidWV) {
+          if (hint) hint.textContent = "Actualizá la App Android a v1.20 para recibir alertas con la pantalla apagada.";
+          if (btnTest) btnTest.style.display = "none";
+        } else {
+          if (hint) hint.textContent = "Guardado en tu perfil. Las notificaciones con pantalla apagada suenan en la App Android.";
+          if (btnTest) btnTest.style.display = "none";
+        }
+        syncWaterProgressToNative();
+      }
+
+      function saveWaterReminderFromUI() {
+        const chk = document.getElementById("chkWaterReminderEnabled");
+        const selInt = document.getElementById("selWaterReminderInterval");
+        const selHrs = document.getElementById("selWaterReminderHours");
+        if (!appData || !appData.profile || !chk) return;
+        const hrsParts = String(selHrs?.value || "9-21").split("-");
+        const cfg = {
+          enabled: Boolean(chk.checked),
+          intervalMin: Number(selInt?.value) || 120,
+          startHour: Number(hrsParts[0]) || 9,
+          endHour: Number(hrsParts[1]) || 21,
+          updatedAt: Date.now()
+        };
+        appData.profile.waterReminder = cfg;
+        renderWaterReminderControls();
+        pushWaterConfigToNative(cfg);
+        saveToServer();
+      }
+
+      document.getElementById("chkWaterReminderEnabled")?.addEventListener("change", saveWaterReminderFromUI);
+      document.getElementById("selWaterReminderInterval")?.addEventListener("change", saveWaterReminderFromUI);
+      document.getElementById("selWaterReminderHours")?.addEventListener("change", saveWaterReminderFromUI);
+      document.getElementById("btnTestWaterReminder")?.addEventListener("click", () => {
+        if (window.MichuAndroidHealth && typeof window.MichuAndroidHealth.sendTestWaterReminderNow === "function") {
+          syncWaterProgressToNative();
+          window.MichuAndroidHealth.sendTestWaterReminderNow();
+        }
+      });
+
+      const _origRenderAllWater = window.renderAll;
+      if (typeof _origRenderAllWater === "function") {
+        renderAll = window.renderAll = function (...args) {
+          const r = _origRenderAllWater.apply(this, args);
+          renderWaterReminderControls();
+          return r;
+        };
+      }
+      setTimeout(() => {
+        const cfg = getWaterReminderCfg();
+        if (cfg.enabled) pushWaterConfigToNative(cfg);
+      }, 2500);
     })();
 
     // Inicializar aplicación
