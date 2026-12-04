@@ -10014,7 +10014,8 @@
             p: item.p,
             c: item.c,
             f: item.f,
-            emoji: item.emoji || "🍽️"
+            emoji: item.emoji || "🍽️",
+            ...(item.micros && typeof item.micros === "object" ? { micros: item.micros } : {})
           });
         });
         container.appendChild(btn);
@@ -10966,7 +10967,7 @@
     window.mergeCloudLearnedFoods = function (cloudList) {
       if (!Array.isArray(cloudList) || cloudList.length === 0) return;
       const byName = new Map();
-      for (const item of [...window.michuLearnedFoods, ...cloudList]) {
+      for (const item of [...cloudList, ...window.michuLearnedFoods]) {
         if (!item || !item.name || !Array.isArray(item.keys)) continue;
         const k = normalizeFoodText(item.name);
         if (!byName.has(k)) byName.set(k, item);

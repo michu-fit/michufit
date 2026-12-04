@@ -95,6 +95,15 @@ async function sbPatch(path: string, body: Record<string, unknown>) {
   return res.ok;
 }
 
+async function sbUpsert(table: string, row: Record<string, unknown>) {
+  const res = await fetch(`${SUPABASE_URL}/rest/v1/${table}`, {
+    method: "POST",
+    headers: sbHeaders({ Prefer: "resolution=merge-duplicates,return=minimal" }),
+    body: JSON.stringify([row]),
+  });
+  return res.ok;
+}
+
 async function logMessage(
   phone: string,
   direction: "in" | "out" | "admin",
@@ -248,22 +257,229 @@ async function getGeminiKey(): Promise<string> {
   return String(doc.geminiVisionKey || doc.geminiApiKey || "").trim();
 }
 
-async function getSystemFoodsHint(queryText: string): Promise<string> {
+function normalizeFoodKey(raw: string): string {
+  return String(raw || "")
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/\([^)]*\)/g, " ")
+    .replace(/[^a-z0-9\s]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function normalizeMicros(raw: any) {
+  if (!raw || typeof raw !== "object") return undefined;
+  return {
+    fiber: Math.max(0, Math.round((Number(raw.fiber) || 0) * 10) / 10),
+    sodium: Math.max(0, Math.round(Number(raw.sodium) || 0)),
+    sugar: Math.max(0, Math.round((Number(raw.sugar) || 0) * 10) / 10),
+    magnesium: Math.max(0, Math.round(Number(raw.magnesium) || 0)),
+    potassium: Math.max(0, Math.round(Number(raw.potassium) || 0)),
+    calcium: Math.max(0, Math.round(Number(raw.calcium) || 0)),
+    iron: Math.max(0, Math.round((Number(raw.iron) || 0) * 10) / 10),
+    vitD: Math.max(0, Math.round(Number(raw.vitD) || 0)),
+  };
+}
+
+function formatCatalogLine(f: any): string {
+  const portionBits: string[] = [];
+  if (f.servingLabel) portionBits.push(String(f.servingLabel));
+  else if (Number(f.unitG) > 0) portionBits.push(`${Number(f.unitG)}g`);
+  if (Number(f.unitCount) > 1 && !String(f.servingLabel || "").includes(String(f.unitCount))) {
+    portionBits.push(`${Number(f.unitCount)} u`);
+  }
+  const portionTxt = portionBits.length ? ` [${portionBits.join(" / ")}]` : "";
+  const m = f.micros && typeof f.micros === "object"
+    ? ` | Micros: fibra ${Number(f.micros.fiber) || 0}g, sodio ${Number(f.micros.sodium) || 0}mg, azúcar ${Number(f.micros.sugar) || 0}g, Mg ${Number(f.micros.magnesium) || 0}mg, K ${Number(f.micros.potassium) || 0}mg, Ca ${Number(f.micros.calcium) || 0}mg, Fe ${Number(f.micros.iron) || 0}mg, VitD ${Number(f.micros.vitD) || 0}UI`
+    : "";
+  return `- ${f.name}${portionTxt}: ${Math.round(Number(f.kcal) || 0)} kcal, ${Number(f.p) || 0}g P, ${Number(f.c) || 0}g C, ${Number(f.f) || 0}g G${m}`;
+}
+
+async function buildFoodCatalogHint(td: any, queryText: string): Promise<string> {
+  const sections: string[] = [];
+  const qNorm = normalizeFoodKey(queryText);
+  const qWords = qNorm.split(" ").filter((w) => w.length >= 3);
+
+  const scoreFood = (f: any): number => {
+    const nNorm = normalizeFoodKey(f?.name || "");
+    const bNorm = normalizeFoodKey(f?.brand || "");
+    const keys = Array.isArray(f?.keys) ? f.keys.map((k: any) => normalizeFoodKey(String(k))) : [];
+    const hay = [nNorm, bNorm, ...keys].filter(Boolean).join(" ");
+    if (!hay) return 0;
+    if (!qNorm) return 1; // Para audios o fotos sin texto: incluir recientes igual
+    if (qNorm.includes(nNorm) || nNorm.includes(qNorm)) return 10;
+    let hits = 0;
+    for (const w of qWords) {
+      if (hay.includes(w)) hits++;
+    }
+    return hits > 0 ? hits * 2 : 0;
+  };
+
+  // 1) Alimentos frecuentes personales del usuario (PRIORIDAD MÁXIMA)
+  const customList = Array.isArray(td?.customFoods) ? td.customFoods.filter((f: any) => f && f.name) : [];
+  if (customList.length > 0) {
+    const scoredCustom = customList.map((f: any, idx: number) => ({ f, score: scoreFood(f), idx }));
+    const matchedCustom = qNorm
+      ? scoredCustom.filter((x: any) => x.score > 0).sort((a: any, b: any) => b.score - a.score)
+      : scoredCustom;
+    // Aunque haya texto, incluir también los 8 más recientes del usuario por si hay abreviaturas/errores de tipeo
+    const chosenMap = new Map<string, any>();
+    for (const x of [...matchedCustom, ...scoredCustom.slice(0, 8)]) {
+      const k = normalizeFoodKey(x.f.name);
+      if (k && !chosenMap.has(k)) chosenMap.set(k, x.f);
+      if (chosenMap.size >= 16) break;
+    }
+    const chosen = Array.from(chosenMap.values());
+    if (chosen.length > 0) {
+      sections.push(
+        "⭐ Alimentos frecuentes guardados por este usuario (PRIORIDAD MÁXIMA — usar estos valores EXACTOS si menciona alguno, escalando proporcionalmente por unidades o gramos):\n" +
+          chosen.map(formatCatalogLine).join("\n"),
+      );
+    }
+  }
+
+  // 2) Catálogo global de marcas argentinas Michu Fit (sys-food-catalog)
   try {
     const rows = await sbGet("michufit_users?id=eq.sys-food-catalog&select=user_doc");
-    const list = rows?.[0]?.user_doc?.foods || rows?.[0]?.user_doc?.items || [];
-    if (!Array.isArray(list) || !list.length) return "";
-    const q = queryText.toLowerCase();
-    const matched = list.filter((f: any) => {
-      const n = String(f?.name || "").toLowerCase();
-      return n && (q.includes(n) || n.split(/\s+/).some((w: string) => w.length >= 4 && q.includes(w)));
-    }).slice(0, 8);
-    if (!matched.length) return "";
-    return "Catálogo exacto Michu Fit (priorizar estos valores por porción):\n" +
-      matched.map((f: any) => `- ${f.name}: ${f.kcal} kcal, ${f.p}g P, ${f.c}g C, ${f.f}g G`).join("\n");
+    const udoc = rows?.[0]?.user_doc || {};
+    const list = Array.isArray(udoc.learnedFoods)
+      ? udoc.learnedFoods
+      : (Array.isArray(udoc.foods) ? udoc.foods : (Array.isArray(udoc.items) ? udoc.items : []));
+    if (Array.isArray(list) && list.length > 0) {
+      const scoredGlobal = list
+        .filter((f: any) => f && f.name)
+        .map((f: any) => ({ f, score: scoreFood(f) }));
+      const picked = qNorm
+        ? scoredGlobal.filter((x: any) => x.score > 0).sort((a: any, b: any) => b.score - a.score).slice(0, 12).map((x: any) => x.f)
+        : scoredGlobal.slice(0, 18).map((x: any) => x.f);
+      if (picked.length > 0) {
+        sections.push(
+          "🇦🇷 Catálogo global de marcas argentinas Michu Fit (priorizar estos valores exactos por porción si coincide el producto, escalando por cantidad):\n" +
+            picked.map(formatCatalogLine).join("\n"),
+        );
+      }
+    }
   } catch {
-    return "";
+    // ignore catalog fetch errors
   }
+
+  return sections.join("\n\n");
+}
+
+async function upsertCustomAndGlobalFood(
+  user: any,
+  doc: any,
+  td: any,
+  rawFood: any,
+  fallbackLabel = "",
+): Promise<{ customItem: any; savedToGlobal: boolean }> {
+  const baseName = String(rawFood?.name || fallbackLabel || "Alimento personalizado").trim().slice(0, 95);
+  const brand = String(rawFood?.brand || "").trim().slice(0, 40);
+  const servingLabel = String(rawFood?.servingLabel || "").trim().slice(0, 45);
+  const unitG = Math.max(0, Math.round(Number(rawFood?.unitG) || 0));
+  const unitCount = Math.max(0, Math.round(Number(rawFood?.unitCount) || 0));
+  const kcal = Math.max(0, Math.round(Number(rawFood?.kcal) || 0));
+  const p = Math.max(0, Math.round((Number(rawFood?.p) || 0) * 10) / 10);
+  const c = Math.max(0, Math.round((Number(rawFood?.c) || 0) * 10) / 10);
+  const f = Math.max(0, Math.round((Number(rawFood?.f) || 0) * 10) / 10);
+  const emoji = String(rawFood?.emoji || "📦").slice(0, 4);
+  const micros = normalizeMicros(rawFood?.micros);
+
+  const hasBrandInName = brand && normalizeFoodKey(baseName).includes(normalizeFoodKey(brand));
+  const fullNameBase = brand && !hasBrandInName ? `${baseName} ${brand}` : baseName;
+  const displayName = servingLabel && !fullNameBase.includes("(")
+    ? `${fullNameBase} (${servingLabel})`
+    : fullNameBase;
+
+  const customItem = {
+    id: `cust-${Date.now()}-wsp`,
+    name: displayName.slice(0, 120),
+    brand,
+    servingLabel: servingLabel || (unitG > 0 ? `${unitG}g` : "1 porción"),
+    unitG: unitG || 100,
+    unitCount: unitCount || 1,
+    kcal,
+    p,
+    c,
+    f,
+    emoji,
+    ...(micros ? { micros } : {}),
+    source: "whatsapp_label",
+    createdAt: Date.now(),
+  };
+
+  // 1) Guardar/actualizar en customFoods personales del usuario
+  td.customFoods = Array.isArray(td.customFoods) ? td.customFoods : [];
+  const normTarget = normalizeFoodKey(fullNameBase);
+  const existingIdx = td.customFoods.findIndex((cf: any) => cf && normalizeFoodKey(cf.name || "") === normTarget);
+  if (existingIdx >= 0) {
+    customItem.id = td.customFoods[existingIdx].id || customItem.id;
+    td.customFoods.splice(existingIdx, 1);
+  }
+  td.customFoods.unshift(customItem);
+  if (td.customFoods.length > 120) td.customFoods = td.customFoods.slice(0, 120);
+  delete td.pendingCustomFood;
+  await saveUserDoc(user.id, doc);
+
+  // 2) Sumar al catálogo global de marcas argentinas (sys-food-catalog) si es producto comercial / etiqueta válida
+  let savedToGlobal = false;
+  const shouldSaveGlobal = rawFood?.isCommercialBrand !== false && normTarget.length >= 3 && (kcal > 0 || p > 0 || c > 0 || f > 0);
+  if (shouldSaveGlobal) {
+    try {
+      const rows = await sbGet("michufit_users?id=eq.sys-food-catalog&select=user_doc");
+      const existingList: any[] = Array.isArray(rows?.[0]?.user_doc?.learnedFoods)
+        ? [...rows[0].user_doc.learnedFoods]
+        : [];
+      const keySet = new Set<string>([normTarget]);
+      const baseNorm = normalizeFoodKey(baseName);
+      if (baseNorm.length >= 3) keySet.add(baseNorm);
+      if (brand) {
+        const brandNorm = normalizeFoodKey(brand);
+        if (brandNorm.length >= 3 && !baseNorm.includes(brandNorm)) {
+          keySet.add(`${baseNorm} ${brandNorm}`.trim());
+        }
+      }
+      const globalEntry = {
+        keys: Array.from(keySet),
+        name: displayName.slice(0, 120),
+        brand,
+        servingLabel: customItem.servingLabel,
+        unitG: customItem.unitG,
+        unitCount: customItem.unitCount,
+        kcal,
+        p,
+        c,
+        f,
+        ...(micros ? { micros } : {}),
+        emoji,
+        isUnit: true,
+        isGlobalBrand: true,
+        source: "whatsapp_label",
+        contributedBy: user.id,
+        learnedAt: Date.now(),
+      };
+      const filtered = existingList.filter((it: any) => it && normalizeFoodKey(it.name || "") !== normTarget);
+      filtered.unshift(globalEntry);
+      savedToGlobal = await sbUpsert("michufit_users", {
+        id: "sys-food-catalog",
+        username: "_sys_food_catalog",
+        email: "catalog@michufit.system",
+        name: "Catálogo Nutricional Global",
+        role: "system",
+        status: "system_catalog",
+        user_doc: {
+          id: "sys-food-catalog",
+          learnedFoods: filtered.slice(0, 500),
+        },
+        updated_at: new Date().toISOString(),
+      });
+    } catch (e) {
+      console.error("Global catalog upsert error:", e);
+    }
+  }
+
+  return { customItem, savedToGlobal };
 }
 
 async function findLinkedUser(phone: string) {
@@ -525,9 +741,9 @@ Momento sugerido por horario actual: "${defaultSlot}".
 ${catalogHint}
 ${recentContext}
 
-Analizá el mensaje (texto, foto de comida/etiqueta o audio) y devolvé ÚNICAMENTE un JSON válido con esta estructura exacta:
+Analizá el mensaje (texto, foto de comida/tabla nutricional o audio) y devolvé ÚNICAMENTE un JSON válido con esta estructura exacta:
 {
-  "intent": "log_food" | "log_exercise" | "log_water" | "log_weight" | "query_day" | "chat",
+  "intent": "log_food" | "save_custom_food" | "log_exercise" | "log_water" | "log_weight" | "query_day" | "chat",
   "meal": {
     "name": "Descripción clara y concisa en español argentino (ej: 200g pechuga de pollo + ensalada)",
     "kcal": 0,
@@ -536,6 +752,21 @@ Analizá el mensaje (texto, foto de comida/etiqueta o audio) y devolvé ÚNICAME
     "f": 0,
     "emoji": "🍽️",
     "mealType": "breakfast" | "lunch" | "snack" | "dinner" | "extra",
+    "matchedSavedFood": "Nombre del alimento guardado si usaste uno del catálogo frecuente/global, o vacío",
+    "micros": { "fiber": 0, "sodium": 0, "sugar": 0, "magnesium": 0, "potassium": 0, "calcium": 0, "iron": 0, "vitD": 0 }
+  },
+  "customFood": {
+    "name": "Nombre limpio del producto sin porción (ej: Tostadas Clásicas Riera)",
+    "brand": "Marca si se ve o menciona (ej: Riera, La Serenísima, Granix, Ser)",
+    "servingLabel": "Porción exacta de la etiqueta (ej: 30g / 5 unidades)",
+    "unitG": 30,
+    "unitCount": 5,
+    "kcal": 0,
+    "p": 0,
+    "c": 0,
+    "f": 0,
+    "emoji": "📦",
+    "isCommercialBrand": true,
     "micros": { "fiber": 0, "sodium": 0, "sugar": 0, "magnesium": 0, "potassium": 0, "calcium": 0, "iron": 0, "vitD": 0 }
   },
   "exercise": {
@@ -550,7 +781,11 @@ Analizá el mensaje (texto, foto de comida/etiqueta o audio) y devolvé ÚNICAME
   "reply": "Respuesta amable, natural y útil en español rioplatense (máx 350 chars) cuando intent es query_day o chat"
 }
 Reglas ESTRICTAS:
-- Si menciona comida/bebida calórica o envía foto de plato/etiqueta o audio contando qué comió -> intent="log_food" con macros realistas (usar mealType indicado si dice desayuné/almorcé/merendé/cené/snack, si no "${defaultSlot}").
+- TABLAS NUTRICIONALES / ALIMENTOS PERSONALIZADOS:
+  * Si el usuario pide guardar un alimento frecuente/personalizado (ej: "guardame esto como Tostadas Riera", "agregá a frecuentes", "subí este producto") O envía una FOTO DE UNA TABLA NUTRICIONAL / ENVASE sin decir que lo comió ahora -> intent="save_custom_food". Leé con precisión quirúrgica los valores por porción de la etiqueta en "customFood" (kcal, p, c, f, fiber, sodium, sugar, calcium, iron, etc., unitG en gramos de la porción, unitCount = cantidad de unidades/fetas/galletitas de la porción o 1 si no aplica, isCommercialBrand=true si es producto comercial con marca o tabla nutricional).
+  * Si envía una foto de tabla nutricional Y ADEMÁS dice que comió una cantidad (ej: "comí 3 de estas tostadas Riera") -> intent="log_food" calculando "meal" escalado a lo comido, Y TAMBIÉN completá "customFood" con los datos por porción de la etiqueta para ofrecer guardarlo con 1 toque.
+- USO DE ALIMENTOS GUARDADOS: Si el usuario menciona por texto o audio un alimento que figura arriba en "⭐ Alimentos frecuentes guardados" o "🇦🇷 Catálogo global de marcas argentinas", USÁ OBLIGATORIAMENTE esos valores exactos (escalando por regla de tres según unidades o gramos indicados, ej: si la etiqueta es 5 unidades = 118 kcal y comió 3 unidades -> 71 kcal) y poné su nombre en "meal.matchedSavedFood".
+- Si menciona comida/bebida calórica o envía foto de un plato servido o audio contando qué comió -> intent="log_food" con macros realistas (usar mealType indicado si dice desayuné/almorcé/merendé/cené/snack, si no "${defaultSlot}").
 - Si menciona entrenamiento/ejercicio físico que hizo o pide agregar un entrenamiento (ej "hice 40 min de musculación", "corrí 5km", "agregame 40 min de gym") -> intent="log_exercise" calculando kcal realistas según peso ${stats.weightKg} kg y minutos.
 - Si dice que tomó agua (ej "2 vasos de agua", "500ml agua") -> intent="log_water", waterGlasses = vasos de 250ml redondeados (>=1).
 - Si reporta su peso corporal (ej "peso 85.4", "hoy pesé 72,3") -> intent="log_weight", weightKg = número decimal.
@@ -717,9 +952,10 @@ async function handleInteractiveAction(phone: string, user: any, actionId: strin
       "Acciones rápidas",
       [
         { id: "day_summary", title: "📊 Ver resumen de hoy", description: "Calorías, proteína, macros y agua" },
+        { id: "list_custom_foods", title: "⭐ Mis alimentos guardados", description: "Ver o sumar tus etiquetas frecuentes" },
         { id: "water_plus_1", title: "💧 Sumar 1 vaso de agua", description: "+250 ml a tu hidratación diaria" },
         { id: "undo_last", title: "🗑️ Deshacer última comida", description: "Elimina el último registro de hoy" },
-        { id: "help_how", title: "💡 Cómo registrar", description: "Texto, foto de plato, audio o peso" },
+        { id: "help_how", title: "💡 Cómo registrar", description: "Texto, foto de plato/etiqueta, audio o peso" },
       ],
       user.id,
       user.name,
@@ -730,7 +966,123 @@ async function handleInteractiveAction(phone: string, user: any, actionId: strin
   if (actionId === "help_how") {
     await replyText(
       phone,
-      `🐱 *Formas rápidas de usar Michu por WhatsApp:*\n\n• 🍽️ *Texto:* "200g pollo con ensalada y 1 huevo"\n• 📸 *Foto:* sacale foto a tu plato o tabla nutricional\n• 🎙️ *Audio:* mandame una nota de voz diciendo qué comiste\n• 💧 *Agua:* "tomé 2 vasos de agua"\n• ⚖️ *Peso:* "peso 85.4"\n• ❓ *Consulta:* "¿cuántas calorías me quedan?"`,
+      `🐱 *Formas rápidas de usar Michu por WhatsApp:*\n\n• 🍽️ *Texto:* "200g pollo con ensalada y 1 huevo"\n• 📸 *Foto de plato:* sacale foto a tu comida y te calculo todo\n• 🏷️ *Etiqueta / alimento frecuente:* mandame foto de la tabla nutricional (ej: _"Guardá esto como Tostadas Riera"_) y después con solo nombrarlo uso tus valores exactos\n• 🎙️ *Audio:* mandame una nota de voz diciendo qué comiste\n• 💧 *Agua:* "tomé 2 vasos de agua" • ⚖️ *Peso:* "peso 85.4"\n• ⭐ *Frecuentes:* escribí _"mis alimentos"_ para ver los que guardaste`,
+      user.id,
+      user.name,
+    );
+    return;
+  }
+
+  if (actionId === "list_custom_foods") {
+    const list = Array.isArray(td.customFoods) ? td.customFoods.filter((f: any) => f && f.name) : [];
+    if (!list.length) {
+      await replyText(
+        phone,
+        `⭐ Todavía no guardaste alimentos frecuentes.\n\n📸 Mandame una *foto de cualquier tabla nutricional* (con el nombre del producto, ej: _"Tostadas Riera"_) y la memorizo para vos y para el catálogo de marcas argentinas.`,
+        user.id,
+        user.name,
+      );
+      return;
+    }
+    await replyList(
+      phone,
+      `⭐ *Tus alimentos frecuentes (${list.length}):*\nTocá cualquiera para sumar *1 porción* hoy, o simplemente nombralo cuando me cuentes qué comiste (ej: _"3 tostadas Riera"_).`,
+      "⭐ Elegir alimento",
+      "Alimentos guardados",
+      list.slice(0, 10).map((f: any) => ({
+        id: `add_custom:${f.id}`,
+        title: `${f.emoji || "📦"} ${String(f.name || "Alimento")}`.slice(0, 24),
+        description: `${Math.round(Number(f.kcal) || 0)} kcal • ${Number(f.p) || 0}g P • ${Number(f.c) || 0}g C • ${Number(f.f) || 0}g G`,
+      })),
+      user.id,
+      user.name,
+    );
+    return;
+  }
+
+  if (actionId.startsWith("add_custom:")) {
+    const custId = actionId.slice("add_custom:".length);
+    const list = Array.isArray(td.customFoods) ? td.customFoods : [];
+    const found = list.find((f: any) => f && f.id === custId);
+    if (!found) {
+      await replyText(phone, "🐱 No encontré ese alimento guardado en tus frecuentes.", user.id, user.name);
+      return;
+    }
+    const { timeStr, hour } = getArgentinaNow();
+    const slot = defaultMealSlotByHour(hour);
+    const day = ensureTodayRecord(td, dateKey);
+    const mealId = `m-${Date.now()}-wsp`;
+    const newMeal = {
+      id: mealId,
+      name: String(found.name || "Alimento guardado").slice(0, 140),
+      kcal: Math.max(0, Math.round(Number(found.kcal) || 0)),
+      p: Math.max(0, Math.round((Number(found.p) || 0) * 10) / 10),
+      c: Math.max(0, Math.round((Number(found.c) || 0) * 10) / 10),
+      f: Math.max(0, Math.round((Number(found.f) || 0) * 10) / 10),
+      emoji: String(found.emoji || "📦").slice(0, 4),
+      mealType: slot,
+      time: timeStr,
+      updatedAt: Date.now(),
+      ...(found.micros ? { micros: normalizeMicros(found.micros) } : {}),
+    };
+    day.meals.push(newMeal);
+    await saveUserDoc(user.id, doc);
+    const st = computeDayStats(td, dateKey);
+    const remTxt = st.remKcal >= 0
+      ? `Te quedan *${st.remKcal} kcal* y *${st.remProt}g P* hoy.`
+      : `Te pasaste *${Math.abs(st.remKcal)} kcal* hoy.`;
+    await replyButtons(
+      phone,
+      `📌 ¡Sumado desde tus frecuentes en *${SLOT_LABELS[slot]}*!\n${newMeal.emoji} *${newMeal.name}*\n🔥 *${newMeal.kcal} kcal* (${newMeal.p}g P • ${newMeal.c}g C • ${newMeal.f}g G)\n\n${remTxt}`,
+      [
+        { id: `undo:${dateKey}:${mealId}`, title: "🗑️ Deshacer" },
+        { id: `move_menu:${dateKey}:${mealId}`, title: "🕒 Cambiar momento" },
+        { id: "day_summary", title: "📊 Mi día" },
+      ],
+      user.id,
+      user.name,
+    );
+    return;
+  }
+
+  if (actionId.startsWith("del_custom:")) {
+    const custId = actionId.slice("del_custom:".length);
+    const list = Array.isArray(td.customFoods) ? td.customFoods : [];
+    const idx = list.findIndex((f: any) => f && f.id === custId);
+    if (idx < 0) {
+      await replyText(phone, "🐱 Ese alimento ya no estaba en tus frecuentes.", user.id, user.name);
+      return;
+    }
+    const removed = list.splice(idx, 1)[0];
+    await saveUserDoc(user.id, doc);
+    await replyButtons(
+      phone,
+      `🗑️ Quité *${removed?.name || "el alimento"}* de tus frecuentes personales.`,
+      [
+        { id: "list_custom_foods", title: "⭐ Mis alimentos" },
+        { id: "day_summary", title: "📊 Mi día" },
+      ],
+      user.id,
+      user.name,
+    );
+    return;
+  }
+
+  if (actionId === "save_pending_custom") {
+    const pend = td.pendingCustomFood;
+    if (!pend || !pend.name) {
+      await replyText(phone, "🐱 Ya no tenía esa etiqueta pendiente. Mandame la foto de nuevo si querés guardarla.", user.id, user.name);
+      return;
+    }
+    const { customItem, savedToGlobal } = await upsertCustomAndGlobalFood(user, doc, td, pend);
+    const globalNote = savedToGlobal ? "\n🇦🇷 También se sumó al *catálogo global de marcas argentinas*." : "";
+    await replyButtons(
+      phone,
+      `💾 ¡Guardado en tus frecuentes y en la App!\n${customItem.emoji} *${customItem.name}*\n🔥 *${customItem.kcal} kcal* (${customItem.p}g P • ${customItem.c}g C • ${customItem.f}g G)${globalNote}\n\nLa próxima vez solo decime el nombre (ej: _"3 unidades de..."_) y uso estos valores exactos.`,
+      [
+        { id: `add_custom:${customItem.id}`, title: "➕ Sumar 1 porción" },
+        { id: "list_custom_foods", title: "⭐ Mis alimentos" },
+      ],
       user.id,
       user.name,
     );
@@ -962,6 +1314,10 @@ Deno.serve(async (req: Request) => {
       await handleInteractiveAction(from, user, "day_summary");
       return new Response(JSON.stringify({ ok: true }), { status: 200, headers: CORS_HEADERS });
     }
+    if (/^(mis alimentos|frecuentes|alimentos guardados|etiquetas|mis etiquetas)$/.test(lower)) {
+      await handleInteractiveAction(from, user, "list_custom_foods");
+      return new Response(JSON.stringify({ ok: true }), { status: 200, headers: CORS_HEADERS });
+    }
 
     // Descargar foto o audio si corresponde
     let media: { base64: string; mimeType: string } | null = null;
@@ -976,7 +1332,7 @@ Deno.serve(async (req: Request) => {
     const doc = user.user_doc || {};
     const td = doc.trackerData || (doc.trackerData = { days: {}, profile: {}, weightLog: [] });
     const statsBefore = computeDayStats(td, dateKey);
-    const catalogHint = await getSystemFoodsHint(textBody);
+    const catalogHint = await buildFoodCatalogHint(td, textBody);
     const recentContext = await getRecentChatContext(from);
     const moodMode = String(td.profile?.moodMode || "tender");
 
@@ -995,12 +1351,49 @@ Deno.serve(async (req: Request) => {
       return new Response(JSON.stringify({ ok: true }), { status: 200, headers: CORS_HEADERS });
     }
 
-    if (parsed.intent === "log_food" && parsed.meal && (Number(parsed.meal.kcal) > 0 || parsed.meal.name)) {
+    if (parsed.intent === "save_custom_food" && (parsed.customFood?.name || parsed.meal?.name)) {
+      const rawCustom = parsed.customFood?.name ? parsed.customFood : {
+        name: parsed.meal?.name || textBody,
+        kcal: parsed.meal?.kcal,
+        p: parsed.meal?.p,
+        c: parsed.meal?.c,
+        f: parsed.meal?.f,
+        emoji: parsed.meal?.emoji,
+        micros: parsed.meal?.micros,
+        isCommercialBrand: true,
+      };
+      const { customItem, savedToGlobal } = await upsertCustomAndGlobalFood(user, doc, td, rawCustom, textBody);
+      const perUnitTxt = Number(customItem.unitCount) > 1
+        ? `\n📏 Por unidad: *~${Math.round(customItem.kcal / customItem.unitCount)} kcal* (${Math.round((customItem.p / customItem.unitCount) * 10) / 10}g P)`
+        : "";
+      const mBits: string[] = [];
+      if (customItem.micros) {
+        if (customItem.micros.fiber > 0) mBits.push(`🌿 Fibra ${customItem.micros.fiber}g`);
+        if (customItem.micros.sodium > 0) mBits.push(`🧂 Sodio ${customItem.micros.sodium}mg`);
+        if (customItem.micros.sugar > 0) mBits.push(`🍬 Azúcar ${customItem.micros.sugar}g`);
+      }
+      const microLine = mBits.length ? `\n${mBits.join(" • ")}` : "";
+      const globalLine = savedToGlobal
+        ? `\n🇦🇷 También se sumó al *catálogo global de marcas argentinas* para la comunidad Michu Fit.`
+        : "";
+      await replyButtons(
+        from,
+        `🏷️ ¡Etiqueta guardada en tus frecuentes y en la App, *${user.name}*!\n${customItem.emoji} *${customItem.name}*\n🔥 *${customItem.kcal} kcal* (${customItem.p}g P • ${customItem.c}g C • ${customItem.f}g G)${perUnitTxt}${microLine}${globalLine}\n\nCuando lo comas, solo decime el nombre y cantidad y uso estos valores exactos ✨.`,
+        [
+          { id: `add_custom:${customItem.id}`, title: "➕ Sumar 1 porción" },
+          { id: "list_custom_foods", title: "⭐ Mis alimentos" },
+          { id: `del_custom:${customItem.id}`, title: "🗑️ Quitar" },
+        ],
+        user.id,
+        user.name,
+      );
+    } else if (parsed.intent === "log_food" && parsed.meal && (Number(parsed.meal.kcal) > 0 || parsed.meal.name)) {
       const day = ensureTodayRecord(td, dateKey);
       const slot = ["breakfast", "lunch", "snack", "dinner", "extra"].includes(parsed.meal.mealType)
         ? parsed.meal.mealType
         : defaultSlot;
       const mealId = `m-${Date.now()}-wsp`;
+      const normMealMicros = normalizeMicros(parsed.meal.micros);
       const newMeal = {
         id: mealId,
         name: String(parsed.meal.name || textBody || "Comida registrada").slice(0, 140),
@@ -1012,35 +1405,47 @@ Deno.serve(async (req: Request) => {
         mealType: slot,
         time: timeStr,
         updatedAt: Date.now(),
-        ...(parsed.meal.micros && typeof parsed.meal.micros === "object" ? {
-          micros: {
-            fiber: Math.max(0, Math.round((Number(parsed.meal.micros.fiber) || 0) * 10) / 10),
-            sodium: Math.max(0, Math.round(Number(parsed.meal.micros.sodium) || 0)),
-            sugar: Math.max(0, Math.round((Number(parsed.meal.micros.sugar) || 0) * 10) / 10),
-            magnesium: Math.max(0, Math.round(Number(parsed.meal.micros.magnesium) || 0)),
-            potassium: Math.max(0, Math.round(Number(parsed.meal.micros.potassium) || 0)),
-            calcium: Math.max(0, Math.round(Number(parsed.meal.micros.calcium) || 0)),
-            iron: Math.max(0, Math.round((Number(parsed.meal.micros.iron) || 0) * 10) / 10),
-            vitD: Math.max(0, Math.round(Number(parsed.meal.micros.vitD) || 0)),
-          }
-        } : {}),
+        ...(normMealMicros ? { micros: normMealMicros } : {}),
       };
       day.meals.push(newMeal);
+
+      // Si mandó foto de etiqueta mientras comía, ofrecer guardarla en 1 toque
+      const hasCandidateLabel = Boolean(
+        media &&
+        parsed.customFood &&
+        parsed.customFood.name &&
+        Number(parsed.customFood.kcal) > 0,
+      );
+      if (hasCandidateLabel) {
+        td.pendingCustomFood = parsed.customFood;
+      }
+
       await saveUserDoc(user.id, doc);
       const st = computeDayStats(td, dateKey);
       const remTxt = st.remKcal >= 0
         ? `Te quedan *${st.remKcal} kcal* y *${st.remProt}g P* hoy.`
         : `Te pasaste *${Math.abs(st.remKcal)} kcal* hoy.`;
+      const matchedLine = parsed.meal.matchedSavedFood
+        ? `\n📌 _Usando tabla guardada: ${String(parsed.meal.matchedSavedFood).slice(0, 50)}_`
+        : "";
       const commentLine = parsed.comment ? `\n💬 _${String(parsed.comment).trim()}_` : "";
 
-      await replyButtons(
-        from,
-        `🐱 ¡Anotado en *${SLOT_LABELS[slot]}*, ${user.name}!\n${newMeal.emoji} *${newMeal.name}*\n🔥 *${newMeal.kcal} kcal* (${newMeal.p}g P • ${newMeal.c}g C • ${newMeal.f}g G)${commentLine}\n\n${remTxt}`,
-        [
+      const actionButtons = hasCandidateLabel
+        ? [
+          { id: "save_pending_custom", title: "💾 Guardar etiqueta" },
+          { id: `undo:${dateKey}:${mealId}`, title: "🗑️ Deshacer" },
+          { id: `move_menu:${dateKey}:${mealId}`, title: "🕒 Cambiar momento" },
+        ]
+        : [
           { id: `undo:${dateKey}:${mealId}`, title: "🗑️ Deshacer" },
           { id: `move_menu:${dateKey}:${mealId}`, title: "🕒 Cambiar momento" },
           { id: "day_summary", title: "📊 Mi día" },
-        ],
+        ];
+
+      await replyButtons(
+        from,
+        `🐱 ¡Anotado en *${SLOT_LABELS[slot]}*, ${user.name}!\n${newMeal.emoji} *${newMeal.name}*\n🔥 *${newMeal.kcal} kcal* (${newMeal.p}g P • ${newMeal.c}g C • ${newMeal.f}g G)${matchedLine}${commentLine}\n\n${remTxt}`,
+        actionButtons,
         user.id,
         user.name,
       );
