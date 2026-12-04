@@ -535,7 +535,8 @@ Analizá el mensaje (texto, foto de comida/etiqueta o audio) y devolvé ÚNICAME
     "c": 0,
     "f": 0,
     "emoji": "🍽️",
-    "mealType": "breakfast" | "lunch" | "snack" | "dinner" | "extra"
+    "mealType": "breakfast" | "lunch" | "snack" | "dinner" | "extra",
+    "micros": { "fiber": 0, "sodium": 0, "sugar": 0, "magnesium": 0, "potassium": 0, "calcium": 0, "iron": 0, "vitD": 0 }
   },
   "exercise": {
     "name": "Descripción del ejercicio (ej: Musculación / Gimnasio, Correr, Bici)",
@@ -1011,6 +1012,18 @@ Deno.serve(async (req: Request) => {
         mealType: slot,
         time: timeStr,
         updatedAt: Date.now(),
+        ...(parsed.meal.micros && typeof parsed.meal.micros === "object" ? {
+          micros: {
+            fiber: Math.max(0, Math.round((Number(parsed.meal.micros.fiber) || 0) * 10) / 10),
+            sodium: Math.max(0, Math.round(Number(parsed.meal.micros.sodium) || 0)),
+            sugar: Math.max(0, Math.round((Number(parsed.meal.micros.sugar) || 0) * 10) / 10),
+            magnesium: Math.max(0, Math.round(Number(parsed.meal.micros.magnesium) || 0)),
+            potassium: Math.max(0, Math.round(Number(parsed.meal.micros.potassium) || 0)),
+            calcium: Math.max(0, Math.round(Number(parsed.meal.micros.calcium) || 0)),
+            iron: Math.max(0, Math.round((Number(parsed.meal.micros.iron) || 0) * 10) / 10),
+            vitD: Math.max(0, Math.round(Number(parsed.meal.micros.vitD) || 0)),
+          }
+        } : {}),
       };
       day.meals.push(newMeal);
       await saveUserDoc(user.id, doc);

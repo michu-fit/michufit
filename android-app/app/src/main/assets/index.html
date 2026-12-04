@@ -3235,8 +3235,17 @@
             <span id="fatBurnEquivalent" style="font-weight:700;color:var(--accent);">≈ 65g de grasa oxidada al cerrar en meta</span>
           </div>
 
+          <!-- Selector Macros / Micros -->
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:10px;margin-bottom:6px;">
+            <div id="macroMicroSegSwitch" style="display:inline-flex;background:var(--bg-elev);border:1px solid var(--border);border-radius:11px;padding:3px;gap:3px;">
+              <button type="button" id="btnViewMacrosTab" class="btn btn-sm btn-primary" style="padding:4px 12px;font-size:0.75rem;border-radius:8px;font-weight:800;">🥩 Macros</button>
+              <button type="button" id="btnViewMicrosTab" class="btn btn-sm" style="padding:4px 12px;font-size:0.75rem;border-radius:8px;font-weight:800;border-color:transparent;background:transparent;color:var(--text-muted);">🧬 Micros</button>
+            </div>
+            <span id="microSummaryHint" style="display:none;font-size:0.7rem;color:var(--text-muted);font-weight:700;">8 micronutrientes • orientativo</span>
+          </div>
+
           <!-- Macros Progress -->
-          <div class="macro-list">
+          <div class="macro-list" id="macroListPanel">
             <div>
               <div class="macro-row-head">
                 <span>🥩 Proteína <small id="macroProteinSubLabel" style="color:var(--text-muted);font-weight:500;">(masa magra)</small></span>
@@ -3265,6 +3274,9 @@
               </div>
             </div>
           </div>
+
+          <!-- Micros Progress (8 micronutrientes clave) -->
+          <div class="macro-list" id="microListPanel" style="display:none;"></div>
         </div>
 
         <!-- Card Hidratación (Desplegable) + Vitamina D + Catálogo Rápido -->
@@ -11513,6 +11525,20 @@
             required: ["name", "quantity", "kcal", "p", "c", "f"]
           }
         },
+        micros: {
+          type: "object",
+          description: "Micronutrientes totales estimados del plato completo (SARA/USDA): fibra (g), sodio (mg), azúcares (g), magnesio (mg), potasio (mg), calcio (mg), hierro (mg), vitD (UI).",
+          properties: {
+            fiber: { type: "number" },
+            sodium: { type: "number" },
+            sugar: { type: "number" },
+            magnesium: { type: "number" },
+            potassium: { type: "number" },
+            calcium: { type: "number" },
+            iron: { type: "number" },
+            vitD: { type: "number" }
+          }
+        },
         raccoonCommentSarcastic: { type: "string", description: "Comentario breve, ingenioso y directo de Michu (gato nutricionista argentino)." },
         raccoonCommentCute: { type: "string", description: "Comentario breve, cálido y motivador de Michu." }
       },
@@ -11626,7 +11652,7 @@
       const extraCtx = (desc || "").trim();
       const visionPrompt = `Sos Michu, gato nutricionista clínico y deportivo en Argentina. Analizá con precisión la imagen (plato de comida, bebida o tabla de información nutricional).` +
         (extraCtx ? `\nContexto adicional indicado por el usuario: "${extraCtx}". Respetá las cantidades o aclaraciones que indicó.` : "") +
-        `\nIdentificá cada ingrediente o componente visible, estimá su peso en gramos reales consumibles (ej. cocido/escurrido) y calculá calorías (kcal), proteínas (p), carbohidratos (c) y grasas (f) con rigor nutricional (tablas SARA Argentina / USDA). Si es una etiqueta nutricional, leé los valores exactos por porción. Usá español rioplatense ("vos").`;
+        `\nIdentificá cada ingrediente o componente visible, estimá su peso en gramos reales consumibles (ej. cocido/escurrido) y calculá calorías (kcal), proteínas (p), carbohidratos (c), grasas (f) y los 8 micronutrientes totales del plato en "micros" (fiber en g, sodium en mg, sugar en g, magnesium en mg, potassium en mg, calcium en mg, iron en mg, vitD en UI) con rigor nutricional (tablas SARA Argentina / USDA). Si es una etiqueta nutricional, leé los valores exactos por porción. Usá español rioplatense ("vos").`;
 
       await ensureCloudVisionConfigLoaded();
       let rawVision = null;
@@ -11695,12 +11721,23 @@
         const totP = Math.round(normItems.reduce((s, x) => s + x.p, 0) * 10) / 10;
         const totC = Math.round(normItems.reduce((s, x) => s + x.c, 0) * 10) / 10;
         const totF = Math.round(normItems.reduce((s, x) => s + x.f, 0) * 10) / 10;
+        const rawMicros = pObj.micros && typeof pObj.micros === "object" ? {
+          fiber: Math.max(0, Math.round((Number(pObj.micros.fiber) || 0) * 10) / 10),
+          sodium: Math.max(0, Math.round(Number(pObj.micros.sodium) || 0)),
+          sugar: Math.max(0, Math.round((Number(pObj.micros.sugar) || 0) * 10) / 10),
+          magnesium: Math.max(0, Math.round(Number(pObj.micros.magnesium) || 0)),
+          potassium: Math.max(0, Math.round(Number(pObj.micros.potassium) || 0)),
+          calcium: Math.max(0, Math.round(Number(pObj.micros.calcium) || 0)),
+          iron: Math.max(0, Math.round((Number(pObj.micros.iron) || 0) * 10) / 10),
+          vitD: Math.max(0, Math.round(Number(pObj.micros.vitD) || 0))
+        } : null;
         return {
           mealName: String(pObj.mealName || extraCtx || "Plato analizado por foto").trim(),
           emoji: String(pObj.emoji || normItems[0]?.emoji || "🍽️").trim(),
           source: rawVision.modelUsed || "gemini-4-hydrogen",
           items: normItems,
           total: { kcal: totK, p: totP, c: totC, f: totF },
+          ...(rawMicros ? { micros: rawMicros } : {}),
           raccoonCommentSarcastic: String(pObj.raccoonCommentSarcastic || "¡Ojo clínico gatuno activado! Mirá esos macros calculados al detalle 🐱📸."),
           raccoonCommentCute: String(pObj.raccoonCommentCute || "¡Qué buen plato! Ya tenés todos los nutrientes calculados para sumarlo a tu día 💚🐱.")
         };
@@ -11880,6 +11917,7 @@
         c: Math.round((Number(itemData.c) || 0) * 10) / 10,
         f: Math.round((Number(itemData.f) || 0) * 10) / 10,
         emoji: itemData.emoji || "🍽️",
+        ...(itemData.micros && typeof itemData.micros === "object" ? { micros: itemData.micros } : {}),
         time: timeStr
       };
       day.meals.push(newItem);
@@ -14176,6 +14214,16 @@
 
       document.getElementById("btnAddAiMealToDiary")?.addEventListener("click", () => {
         const mealType = document.getElementById("aiTargetMealSelect").value;
+        const scaledMicros = res.micros && typeof res.micros === "object" ? {
+          fiber: Math.round((Number(res.micros.fiber) || 0) * scale * 10) / 10,
+          sodium: Math.round((Number(res.micros.sodium) || 0) * scale),
+          sugar: Math.round((Number(res.micros.sugar) || 0) * scale * 10) / 10,
+          magnesium: Math.round((Number(res.micros.magnesium) || 0) * scale),
+          potassium: Math.round((Number(res.micros.potassium) || 0) * scale),
+          calcium: Math.round((Number(res.micros.calcium) || 0) * scale),
+          iron: Math.round((Number(res.micros.iron) || 0) * scale * 10) / 10,
+          vitD: Math.round((Number(res.micros.vitD) || 0) * scale)
+        } : undefined;
         addFoodItemToDay(selectedDate, {
           mealType,
           name: scale !== 1 ? `${res.mealName} (${scale}x)` : res.mealName,
@@ -14183,7 +14231,8 @@
           p: scaledP,
           c: scaledC,
           f: scaledF,
-          emoji: res.emoji || "🍽️"
+          emoji: res.emoji || "🍽️",
+          ...(scaledMicros ? { micros: scaledMicros } : {})
         });
         switchTab("tab-diary");
       });
@@ -28614,6 +28663,276 @@ Respondé en español rioplatense ("vos"), en 2 a 3 oraciones cortas y contunden
         const cfg = getWaterReminderCfg();
         if (cfg.enabled) pushWaterConfigToNative(cfg);
       }, 2500);
+    })();
+
+    // =========================================================================
+    // MOTOR DE MICRONUTRIENTES (8 MICROS CLAVE: FIBRA, SODIO, AZÚCARES,
+    // MAGNESIO, POTASIO, CALCIO, HIERRO Y VITAMINA D COMIDA + SOL)
+    // =========================================================================
+    (function setupMicronutrientsUI() {
+      let activeMacroMicroTab = "macros";
+
+      function estimateMealMicros(meal) {
+        if (!meal) return { fiber: 0, sodium: 0, sugar: 0, magnesium: 0, potassium: 0, calcium: 0, iron: 0, vitD: 0 };
+        if (meal.micros && typeof meal.micros === "object") {
+          return {
+            fiber: Math.max(0, Number(meal.micros.fiber) || 0),
+            sodium: Math.max(0, Number(meal.micros.sodium) || 0),
+            sugar: Math.max(0, Number(meal.micros.sugar) || 0),
+            magnesium: Math.max(0, Number(meal.micros.magnesium) || 0),
+            potassium: Math.max(0, Number(meal.micros.potassium) || 0),
+            calcium: Math.max(0, Number(meal.micros.calcium) || 0),
+            iron: Math.max(0, Number(meal.micros.iron) || 0),
+            vitD: Math.max(0, Number(meal.micros.vitD) || (typeof estimateMealDietaryVitDUi === "function" ? estimateMealDietaryVitDUi(meal) : 0))
+          };
+        }
+
+        const n = String(meal.name || "").toLowerCase();
+        const kcal = Math.max(10, Number(meal.kcal) || 0);
+        const p = Math.max(0, Number(meal.p) || 0);
+        const c = Math.max(0, Number(meal.c) || 0);
+        const f = Math.max(0, Number(meal.f) || 0);
+        const scale = Math.min(2.5, Math.max(0.35, kcal / 260));
+
+        // Base fisiológica suave proporcional a macros
+        let fiber = c * 0.08;
+        let sodium = kcal * 0.65;
+        let sugar = c * 0.14;
+        let magnesium = kcal * 0.11;
+        let potassium = kcal * 1.15;
+        let calcium = kcal * 0.22;
+        let iron = p * 0.06;
+        const vitD = typeof estimateMealDietaryVitDUi === "function" ? estimateMealDietaryVitDUi(meal) : 0;
+
+        // Ajustes específicos por ingredientes argentinos reales
+        if (/avena|quinoa|ch[ií]a|lino|semilla|integral|salvado/.test(n)) {
+          fiber += 4.5 * scale; magnesium += 58 * scale; potassium += 180 * scale; iron += 1.6 * scale; sugar *= 0.45;
+        }
+        if (/lenteja|garbanzo|poroto|legumbre|arveja|hummus/.test(n)) {
+          fiber += 6.5 * scale; magnesium += 52 * scale; potassium += 340 * scale; iron += 2.8 * scale; sugar *= 0.4;
+        }
+        if (/espinaca|acelga|br[oó]coli|coliflor|r[uú]cula|ensalada|lechuga|tomate|zucchini|zapallito|morr[oó]n|verdura|vegetal|calabaza|zanahoria/.test(n)) {
+          fiber += 3.6 * scale; magnesium += 44 * scale; potassium += 380 * scale; calcium += 55 * scale; iron += 1.1 * scale;
+        }
+        if (/palta|aguacate/.test(n)) {
+          fiber += 5.0 * scale; magnesium += 32 * scale; potassium += 460 * scale; sugar *= 0.3;
+        }
+        if (/banana|pl[aá]tano/.test(n)) {
+          fiber += 2.8 * scale; magnesium += 32 * scale; potassium += 410 * scale; sugar += 11 * scale;
+        }
+        if (/manzana|naranja|mandarina|pera|frutilla|ar[aá]ndano|kiwi|anan[aá]|fruta|durazno|ciruela/.test(n)) {
+          fiber += 3.0 * scale; potassium += 210 * scale; sugar += 10 * scale;
+        }
+        if (/nuez|nueces|almendra|man[ií]|casta[ñn]a|pistacho|frutos secos/.test(n)) {
+          fiber += 2.6 * scale; magnesium += 72 * scale; potassium += 200 * scale; calcium += 55 * scale; iron += 1.1 * scale; sugar *= 0.3;
+        }
+        if (/chocolate amargo|cacao/.test(n)) {
+          fiber += 2.5 * scale; magnesium += 64 * scale; iron += 2.0 * scale;
+        }
+        if (/papa|batata|boniato/.test(n)) {
+          fiber += 2.5 * scale; potassium += 480 * scale; magnesium += 34 * scale;
+        }
+        if (/leche|yogur|griego|ricota|queso|l[aá]cteo/.test(n)) {
+          calcium += 265 * scale; potassium += 220 * scale; magnesium += 22 * scale;
+          if (/queso/.test(n)) sodium += 240 * scale;
+        }
+        if (/huevo|clara|omelette|revuelto/.test(n)) {
+          iron += 1.4 * scale; calcium += 45 * scale; magnesium += 12 * scale; sodium += 95 * scale;
+        }
+        if (/carne|bife|lomo|cuadril|asado|vac[ií]o|nalga|peceto|hamburguesa|alb[oó]ndiga|milanesa/.test(n)) {
+          iron += 3.2 * scale; potassium += 360 * scale; magnesium += 28 * scale; sodium += 120 * scale;
+        }
+        if (/pollo|pechuga|suprema|pavo/.test(n)) {
+          iron += 1.1 * scale; potassium += 340 * scale; magnesium += 34 * scale;
+        }
+        if (/salm[oó]n|caballa|jurel|at[uú]n|merluza|sardina|pescado/.test(n)) {
+          magnesium += 42 * scale; potassium += 410 * scale; calcium += /caballa|sardina|jurel/.test(n) ? 145 * scale : 25 * scale;
+          iron += 1.5 * scale;
+          if (/lata|conserva|at[uú]n|caballa/.test(n) && !/sin sal/.test(n)) sodium += 260 * scale;
+        }
+        if (/jam[oó]n|fiambre|salame|panceta|salchicha|chorizo|empanada|pizza|salsa de soja|caldo|papas fritas|snack salado|fast food|mc|burger/.test(n)) {
+          sodium += 560 * scale;
+        }
+        if (/mermelada|dulce de leche|alfajor|factura|medialuna|galletita|torta|helado|gaseosa|jugo|az[uú]car|miel|postre|bud[ií]n|chocolate/.test(n) && !/sin az[uú]car|zero|light|amargo/.test(n)) {
+          sugar += 14 * scale;
+        }
+        if (/whey|prote[ií]na/.test(n)) {
+          calcium += 130 * scale; magnesium += 25 * scale; sugar *= 0.35;
+        }
+
+        return {
+          fiber: Math.round(fiber * 10) / 10,
+          sodium: Math.round(sodium),
+          sugar: Math.round(Math.min(c, sugar) * 10) / 10,
+          magnesium: Math.round(magnesium),
+          potassium: Math.round(potassium),
+          calcium: Math.round(calcium),
+          iron: Math.round(iron * 10) / 10,
+          vitD: Math.round(vitD)
+        };
+      }
+
+      function renderMicronutrientsPanel() {
+        const panel = document.getElementById("microListPanel");
+        if (!panel || !appData) return;
+        const p = appData.profile || {};
+        const isFemale = p.sex === "female";
+        const conds = Array.isArray(p.healthConditions) ? p.healthConditions : [];
+        const diet = String(p.dietType || "").toLowerCase();
+        const day = ensureDayRecord(selectedDate);
+        const eaten = (day.meals || []).filter(m => isMealConsumed(m));
+
+        const sum = { fiber: 0, sodium: 0, sugar: 0, magnesium: 0, potassium: 0, calcium: 0, iron: 0, vitDFood: 0 };
+        eaten.forEach(m => {
+          const est = estimateMealMicros(m);
+          sum.fiber += est.fiber;
+          sum.sodium += est.sodium;
+          sum.sugar += est.sugar;
+          sum.magnesium += est.magnesium;
+          sum.potassium += est.potassium;
+          sum.calcium += est.calcium;
+          sum.iron += est.iron;
+          sum.vitDFood += est.vitD;
+        });
+        const sunUi = (day.vitD && day.vitD.done) ? (Number(day.vitD.uiEst) || 1000) : 0;
+        const totalVitD = Math.round(sum.vitDFood + sunUi);
+
+        const prioritySet = new Set();
+        if (conds.includes("diabetes")) { prioritySet.add("fiber"); prioritySet.add("sugar"); prioritySet.add("magnesium"); }
+        if (conds.includes("hypertension")) { prioritySet.add("sodium"); prioritySet.add("potassium"); }
+        if (conds.includes("cholesterol")) { prioritySet.add("fiber"); }
+        if (conds.includes("lactose") || diet === "vegan") { prioritySet.add("calcium"); prioritySet.add("iron"); }
+        if (diet === "vegetarian" || isFemale) { prioritySet.add("iron"); }
+
+        const items = [
+          {
+            key: "fiber", icon: "🌿", name: "Fibra", sub: "saciedad y glucosa",
+            val: Math.round(sum.fiber * 10) / 10, target: conds.includes("diabetes") ? 32 : (isFemale ? 25 : 30), unit: "g",
+            isLimit: false, grad: "linear-gradient(90deg, #0e9f77, #22c55e)"
+          },
+          {
+            key: "sodium", icon: "🧂", name: "Sodio", sub: conds.includes("hypertension") ? "tope presión" : "retención y presión",
+            val: Math.round(sum.sodium), target: conds.includes("hypertension") ? 1500 : 2300, unit: "mg",
+            isLimit: true, grad: "linear-gradient(90deg, #38bdf8, #0ea5e9)"
+          },
+          {
+            key: "sugar", icon: "🍬", name: "Azúcares", sub: conds.includes("diabetes") ? "tope glucémico" : "picos de insulina",
+            val: Math.round(sum.sugar * 10) / 10, target: conds.includes("diabetes") ? 20 : (isFemale ? 25 : 30), unit: "g",
+            isLimit: true, grad: "linear-gradient(90deg, #a855f7, #ec4899)"
+          },
+          {
+            key: "magnesium", icon: "⚡", name: "Magnesio", sub: "sueño, músculo y Vit. D",
+            val: Math.round(sum.magnesium), target: isFemale ? 320 : 400, unit: "mg",
+            isLimit: false, grad: "linear-gradient(90deg, #6366f1, #8b5cf6)"
+          },
+          {
+            key: "potassium", icon: "🍌", name: "Potasio", sub: "balance hídrico",
+            val: Math.round(sum.potassium), target: isFemale ? 2600 : 3400, unit: "mg",
+            isLimit: false, grad: "linear-gradient(90deg, #eab308, #f59e0b)"
+          },
+          {
+            key: "calcium", icon: "🦴", name: "Calcio", sub: "huesos y músculo",
+            val: Math.round(sum.calcium), target: 1000, unit: "mg",
+            isLimit: false, grad: "linear-gradient(90deg, #06b6d4, #38bdf8)"
+          },
+          {
+            key: "iron", icon: "🩸", name: "Hierro", sub: isFemale ? "energía (meta fem.)" : "energía y oxígeno",
+            val: Math.round(sum.iron * 10) / 10, target: isFemale ? 18 : 8, unit: "mg",
+            isLimit: false, grad: "linear-gradient(90deg, #f43f5e, #fb7185)"
+          },
+          {
+            key: "vitD", icon: "☀️", name: "Vitamina D", sub: sunUi > 0 ? `comida + ${sunUi} UI sol` : "alimentos + sol",
+            val: totalVitD, target: 800, unit: "UI",
+            isLimit: false, grad: "linear-gradient(90deg, #f59e0b, #facc15)"
+          }
+        ];
+
+        // Subir primero los micros prioritarios del perfil del usuario
+        items.sort((a, b) => (prioritySet.has(b.key) ? 1 : 0) - (prioritySet.has(a.key) ? 1 : 0));
+
+        const fmtVal = (v) => Number.isInteger(v) ? v.toLocaleString("es-AR") : v.toFixed(1);
+        const rowsHtml = items.map(it => {
+          const pctRaw = Math.round((it.val / Math.max(1, it.target)) * 100);
+          const pctBar = Math.min(100, Math.max(0, pctRaw));
+          let barStyle = it.grad;
+          let statusTxt = "";
+          if (it.isLimit) {
+            if (pctRaw > 100) {
+              barStyle = "linear-gradient(90deg, #ef4444, #f87171)";
+              statusTxt = `<span style="color:var(--danger);font-weight:800;">• +${fmtVal(Math.round((it.val - it.target) * 10) / 10)}${it.unit} sobre tope</span>`;
+            } else if (pctRaw >= 80) {
+              barStyle = "linear-gradient(90deg, #f59e0b, #fbbf24)";
+              statusTxt = `<span style="color:var(--warn);font-weight:700;">• cerca del tope</span>`;
+            } else {
+              statusTxt = `<span style="color:var(--text-muted);">• tope ${fmtVal(it.target)}${it.unit}</span>`;
+            }
+          } else {
+            const rem = Math.max(0, Math.round((it.target - it.val) * 10) / 10);
+            statusTxt = rem <= 0
+              ? `<span style="color:var(--accent);font-weight:800;">• ✓ meta</span>`
+              : `<span style="color:var(--text-muted);">• faltan ${fmtVal(rem)}${it.unit}</span>`;
+          }
+          const prioBadge = prioritySet.has(it.key)
+            ? `<span style="font-size:0.63rem;padding:1px 5px;border-radius:999px;background:var(--accent-soft);color:var(--accent);font-weight:800;margin-left:4px;">⭐</span>`
+            : "";
+          return `
+            <div>
+              <div class="macro-row-head" style="font-size:0.81rem;">
+                <span>${it.icon} ${it.name}${prioBadge} <small style="color:var(--text-muted);font-weight:500;">(${it.sub})</small></span>
+                <span style="font-variant-numeric:tabular-nums;font-size:0.78rem;"><strong>${fmtVal(it.val)}</strong> / ${fmtVal(it.target)}${it.unit} ${statusTxt}</span>
+              </div>
+              <div class="progress-track" style="height:6px;">
+                <div class="progress-fill" style="width:${pctBar}%;background:${barStyle};"></div>
+              </div>
+            </div>
+          `;
+        }).join("");
+
+        const synergyTip = (totalVitD >= 400 && sum.magnesium < (isFemale ? 160 : 200))
+          ? `<div style="margin-top:4px;font-size:0.72rem;color:var(--text-muted);background:var(--bg-elev);border:1px solid var(--border);border-radius:10px;padding:7px 9px;">⚡ <strong>Sinergia Vit. D + Magnesio:</strong> hoy sumaste buena Vitamina D; agregá magnesio (palta, espinaca, nueces o avena) para activarla al 100%.</div>`
+          : "";
+
+        panel.innerHTML = rowsHtml + synergyTip;
+      }
+
+      function setMacroMicroTab(tab) {
+        activeMacroMicroTab = tab === "micros" ? "micros" : "macros";
+        const bMa = document.getElementById("btnViewMacrosTab");
+        const bMi = document.getElementById("btnViewMicrosTab");
+        const pMa = document.getElementById("macroListPanel");
+        const pMi = document.getElementById("microListPanel");
+        const hint = document.getElementById("microSummaryHint");
+        const isMi = activeMacroMicroTab === "micros";
+        if (pMa) pMa.style.display = isMi ? "none" : "flex";
+        if (pMi) pMi.style.display = isMi ? "flex" : "none";
+        if (hint) hint.style.display = isMi ? "inline" : "none";
+        if (bMa) {
+          bMa.classList.toggle("btn-primary", !isMi);
+          bMa.style.background = isMi ? "transparent" : "";
+          bMa.style.color = isMi ? "var(--text-muted)" : "";
+          bMa.style.borderColor = isMi ? "transparent" : "";
+        }
+        if (bMi) {
+          bMi.classList.toggle("btn-primary", isMi);
+          bMi.style.background = isMi ? "" : "transparent";
+          bMi.style.color = isMi ? "" : "var(--text-muted)";
+          bMi.style.borderColor = isMi ? "" : "transparent";
+        }
+        if (isMi) renderMicronutrientsPanel();
+      }
+
+      document.getElementById("btnViewMacrosTab")?.addEventListener("click", () => setMacroMicroTab("macros"));
+      document.getElementById("btnViewMicrosTab")?.addEventListener("click", () => setMacroMicroTab("micros"));
+
+      const _origRenderAllMicros = window.renderAll;
+      if (typeof _origRenderAllMicros === "function") {
+        renderAll = window.renderAll = function (...args) {
+          const r = _origRenderAllMicros.apply(this, args);
+          if (activeMacroMicroTab === "micros") renderMicronutrientsPanel();
+          return r;
+        };
+      }
+      window.renderMicronutrientsPanel = renderMicronutrientsPanel;
     })();
 
     // Inicializar aplicación
