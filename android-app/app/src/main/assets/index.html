@@ -18900,6 +18900,7 @@ Respondé en español rioplatense ("vos"), en 2 a 3 oraciones cortas y contunden
             setTimeout(() => inp.focus(), 60);
           }
           document.getElementById("btnBpQuickSkipAll")?.addEventListener("click", () => {
+            bpState.skippedWizard = true;
             if (!String(bpState.userName || "").trim()) bpState.userName = "Campeón";
             if (window.MichuAnalytics && typeof window.MichuAnalytics.trackWizardSkip === "function") {
               window.MichuAnalytics.trackWizardSkip(bpState.stepIdx, "quick_skip_all");
@@ -20310,41 +20311,59 @@ Respondé en español rioplatense ("vos"), en 2 a 3 oraciones cortas y contunden
           const endY = isGain ? 26 : (isMaint ? 54 : 80);
           const badgeY = isGain ? 4 : (isMaint ? 26 : 52);
 
+          const isSkipped = Boolean(bpState.skippedWizard);
+          if (isSkipped) {
+            nextBtn.innerHTML = `🚀 Crear mi Cuenta Ahora`;
+          }
           stage.innerHTML = `
-            <div style="text-align:center;margin-bottom:2px;">
-              <span style="font-size:0.74rem;color:${curveColor};font-weight:800;letter-spacing:0.03em;">
-                ${isGain ? "💪 PLAN IA DE HIPERTROFIA Y SUPERÁVIT" : "⚡ PLAN PERSONALIZADO CON MICHU IA"}
-              </span>
-              <h2 style="font-size:1.28rem;font-weight:900;line-height:1.2;margin-top:2px;">
-                ${isGain
-                  ? `Subir a <span style="color:#38bdf8;">${goalW} kg</span> para el ${etaStr}`
-                  : (isMaint
-                    ? `Mantener y recomponer en <span style="color:var(--accent);">${goalW} kg</span>`
-                    : `Alcanzar <span style="color:var(--accent);">${goalW} kg</span> para el ${etaStr}`)}
-              </h2>
-            </div>
-
-            <!-- Resumen compacto del Plan + Badges de adaptaciones reales + Crear Cuenta arriba -->
-            <div style="background:var(--bg-card);border:1.5px solid var(--border);border-radius:14px;padding:10px 11px;display:flex;flex-direction:column;gap:6px;align-items:center;text-align:center;">
-              <span class="chip" style="background:var(--accent-soft);color:var(--accent);font-weight:800;font-size:0.74rem;">
-                🎯 ${calc.targetKcal} kcal/día (${isGain ? `+${calc.surplus} superávit` : (isMaint ? `mantenimiento` : `-${calc.deficit} déficit`)}) • 🥩 ${calc.proteinG}g P • 🍚 ${calc.carbsG}g C • 🥑 ${calc.fatG}g G
-              </span>
-              <div style="display:flex;flex-wrap:wrap;gap:5px;justify-content:center;">
-                ${(() => {
-                  const dNames = { balanced: "🍽️ Omnívoro", high_protein: "🥩 Alta Proteína", low_carb: "🥑 Low-Carb", vegetarian: "🥗 Vegetariano", vegan: "🌱 Vegano" };
-                  const hNames = { diabetes: "🩺 Control glucémico", hypertension: "❤️ Bajo sodio", cholesterol: "🫀 Colesterol", celiac: "🌾 Sin TACC", lactose: "🥛 Sin lactosa" };
-                  const tags = [dNames[bpState.dietType] || "🥩 Alta Proteína", `🍽️ ${bpState.mealsPerDay || 3} comidas/día`];
-                  if (bpState.fastingEnabled) tags.push(`⏱️ Ayuno ${bpState.fastingProtocol || "16:8"}`);
-                  (bpState.healthConditions || []).forEach(hc => { if (hNames[hc]) tags.push(hNames[hc]); });
-                  return tags.map(t => `<span class="chip" style="font-size:0.68rem;font-weight:800;padding:2px 8px;">${t}</span>`).join("");
-                })()}
+            ${isSkipped ? `
+              <div style="text-align:center;margin-bottom:4px;">
+                <span style="font-size:0.74rem;color:var(--accent);font-weight:800;letter-spacing:0.03em;">
+                  🐾 ALTA RÁPIDA MICHU FIT
+                </span>
+                <h2 style="font-size:1.3rem;font-weight:900;line-height:1.2;margin-top:3px;">
+                  Creá tu cuenta en 1 toque
+                </h2>
+                <p style="font-size:0.77rem;color:var(--text-muted);margin:6px auto 0;max-width:320px;line-height:1.4;">
+                  Te dejamos una configuración inicial orientativa. Apenas entres podés ajustar tu peso, altura y plan en <strong>Perfil / Cuenta → Calculadora TDEE</strong>.
+                </p>
               </div>
-              ${wasFloorProtected ? `
-                <div style="background:rgba(245,158,11,0.14);border:1px solid rgba(245,158,11,0.4);border-radius:9px;padding:5px 8px;font-size:0.71rem;color:var(--text);">
-                  🛡️ Piso seguro activo en <strong>${calc.targetKcal} kcal/día</strong> para proteger tu masa muscular.
+            ` : `
+              <div style="text-align:center;margin-bottom:2px;">
+                <span style="font-size:0.74rem;color:${curveColor};font-weight:800;letter-spacing:0.03em;">
+                  ${isGain ? "💪 PLAN IA DE HIPERTROFIA Y SUPERÁVIT" : "⚡ PLAN PERSONALIZADO CON MICHU IA"}
+                </span>
+                <h2 style="font-size:1.28rem;font-weight:900;line-height:1.2;margin-top:2px;">
+                  ${isGain
+                    ? `Subir a <span style="color:#38bdf8;">${goalW} kg</span> para el ${etaStr}`
+                    : (isMaint
+                      ? `Mantener y recomponer en <span style="color:var(--accent);">${goalW} kg</span>`
+                      : `Alcanzar <span style="color:var(--accent);">${goalW} kg</span> para el ${etaStr}`)}
+                </h2>
+              </div>
+
+              <!-- Resumen compacto del Plan + Badges de adaptaciones reales + Crear Cuenta arriba -->
+              <div style="background:var(--bg-card);border:1.5px solid var(--border);border-radius:14px;padding:10px 11px;display:flex;flex-direction:column;gap:6px;align-items:center;text-align:center;">
+                <span class="chip" style="background:var(--accent-soft);color:var(--accent);font-weight:800;font-size:0.74rem;">
+                  🎯 ${calc.targetKcal} kcal/día (${isGain ? `+${calc.surplus} superávit` : (isMaint ? `mantenimiento` : `-${calc.deficit} déficit`)}) • 🥩 ${calc.proteinG}g P • 🍚 ${calc.carbsG}g C • 🥑 ${calc.fatG}g G
+                </span>
+                <div style="display:flex;flex-wrap:wrap;gap:5px;justify-content:center;">
+                  ${(() => {
+                    const dNames = { balanced: "🍽️ Omnívoro", high_protein: "🥩 Alta Proteína", low_carb: "🥑 Low-Carb", vegetarian: "🥗 Vegetariano", vegan: "🌱 Vegano" };
+                    const hNames = { diabetes: "🩺 Control glucémico", hypertension: "❤️ Bajo sodio", cholesterol: "🫀 Colesterol", celiac: "🌾 Sin TACC", lactose: "🥛 Sin lactosa" };
+                    const tags = [dNames[bpState.dietType] || "🥩 Alta Proteína", `🍽️ ${bpState.mealsPerDay || 3} comidas/día`];
+                    if (bpState.fastingEnabled) tags.push(`⏱️ Ayuno ${bpState.fastingProtocol || "16:8"}`);
+                    (bpState.healthConditions || []).forEach(hc => { if (hNames[hc]) tags.push(hNames[hc]); });
+                    return tags.map(t => `<span class="chip" style="font-size:0.68rem;font-weight:800;padding:2px 8px;">${t}</span>`).join("");
+                  })()}
                 </div>
-              ` : ""}
-            </div>
+                ${wasFloorProtected ? `
+                  <div style="background:rgba(245,158,11,0.14);border:1px solid rgba(245,158,11,0.4);border-radius:9px;padding:5px 8px;font-size:0.71rem;color:var(--text);">
+                    🛡️ Piso seguro activo en <strong>${calc.targetKcal} kcal/día</strong> para proteger tu masa muscular.
+                  </div>
+                ` : ""}
+              </div>
+            `}
 
             <!-- Datos de acceso para guardar la cuenta -->
             <div style="background:var(--bg-card);border:1.5px solid var(--purple);border-radius:16px;padding:11px 13px;display:flex;flex-direction:column;gap:8px;">
@@ -20606,6 +20625,30 @@ Respondé en español rioplatense ("vos"), en 2 a 3 oraciones cortas y contunden
       window.resetRegWizard = function () {
         bpNavDir = "next";
         bpState.stepIdx = 0;
+        bpState.skippedWizard = false;
+        bpState._goalWeightTouched = false;
+        bpState.userName = "";
+        bpState.email = "";
+        bpState.password = "";
+        bpState.inviteCode = "";
+        bpState.roleRequested = "patient";
+        bpState.mainGoal = "lose";
+        bpState.dietType = "high_protein";
+        bpState.healthConditions = [];
+        bpState.allergies = [];
+        bpState.mealsPerDay = 3;
+        bpState.fastingEnabled = false;
+        bpState.fastingProtocol = "16:8";
+        bpState.sex = "male";
+        bpState.age = 35;
+        bpState.height = 173;
+        bpState.weightInt = 84;
+        bpState.weightDec = 5;
+        bpState.goalWeightInt = 78;
+        bpState.goalWeightDec = 0;
+        bpState.weeklyRateKg = 0.5;
+        bpState.activity = 1.375;
+        bpState.metabolicMode = "standard";
         showAuthAlert("");
         renderBpWizardScreen();
       };
@@ -20613,7 +20656,12 @@ Respondé en español rioplatense ("vos"), en 2 a 3 oraciones cortas y contunden
       document.getElementById("bpWizBackBtn")?.addEventListener("click", () => {
         if (bpState.stepIdx > 0) {
           bpNavDir = "prev";
-          bpState.stepIdx--;
+          if (bpState.skippedWizard && bpState.stepIdx === BP_SCREENS.length - 1) {
+            bpState.skippedWizard = false;
+            bpState.stepIdx = 0;
+          } else {
+            bpState.stepIdx--;
+          }
           renderBpWizardScreen();
         } else {
           if (window.MichuAnalytics && typeof window.MichuAnalytics.markWizardAbandoned === "function") {
