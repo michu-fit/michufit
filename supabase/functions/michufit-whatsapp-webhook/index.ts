@@ -591,6 +591,50 @@ function computeAdaptiveTdeeReal(td: any, formulaTdee: number, bmr: number) {
   return { ready: true, blendedTdee };
 }
 
+function computeHabitualSlotRanges(td: any, baseTargetKcal: number) {
+  const daysObj = td?.days && typeof td.days === "object" ? td.days : {};
+  const recentKeys = Object.keys(daysObj).sort().slice(-30);
+  const buckets: Record<string, number[]> = { breakfast: [], lunch: [], snack: [], dinner: [] };
+
+  for (const dk of recentKeys) {
+    const day = daysObj[dk];
+    if (!day || !Array.isArray(day.meals)) continue;
+    const sums: Record<string, number> = { breakfast: 0, lunch: 0, snack: 0, dinner: 0 };
+    for (const m of day.meals) {
+      if (!m || m.planned === true) continue;
+      const mt = String(m.mealType || "lunch").toLowerCase();
+      const slot = mt === "merienda" ? "snack" : (sums[mt] !== undefined ? mt : "");
+      if (slot) sums[slot] += Math.max(0, Number(m.kcal) || 0);
+    }
+    if (sums.breakfast >= 80) buckets.breakfast.push(sums.breakfast);
+    if (sums.lunch >= 180) buckets.lunch.push(sums.lunch);
+    if (sums.snack >= 60) buckets.snack.push(sums.snack);
+    if (sums.dinner >= 180) buckets.dinner.push(sums.dinner);
+  }
+
+  const fallbackShare: Record<string, number> = { breakfast: 0.20, lunch: 0.34, snack: 0.14, dinner: 0.32 };
+  const makeRange = (slot: string) => {
+    const arr = buckets[slot];
+    const fromHistory = arr.length >= 2;
+    const avg = fromHistory
+      ? Math.round(arr.reduce((a, b) => a + b, 0) / arr.length)
+      : Math.round(baseTargetKcal * fallbackShare[slot]);
+    return {
+      avg,
+      min: Math.max(120, Math.round(avg * 0.85)),
+      max: Math.round(avg * 1.15),
+      fromHistory,
+    };
+  };
+
+  return {
+    breakfast: makeRange("breakfast"),
+    lunch: makeRange("lunch"),
+    snack: makeRange("snack"),
+    dinner: makeRange("dinner"),
+  };
+}
+
 function computeDayStats(td: any, dateKey: string) {
   const p = td.profile || {};
   const d = ensureTodayRecord(td, dateKey);
@@ -653,6 +697,7 @@ function computeDayStats(td: any, dateKey: string) {
 
   const remKcal = targetKcal - kcal;
   const remProt = Math.max(0, Math.round(targetProt - prot));
+  const slotRanges = computeHabitualSlotRanges(td, baseTargetKcal);
   return {
     kcal,
     prot,
@@ -664,6 +709,7 @@ function computeDayStats(td: any, dateKey: string) {
     targetProt,
     remKcal,
     remProt,
+    slotRanges,
     water: Number(d.water) || 0,
     waterGoal: Number(p.waterGoal) || 8,
     mealsCount: consumedMeals.length,
@@ -704,6 +750,46 @@ async function getRecentChatContext(phone: string): Promise<string> {
   }
 }
 
+function formatRecipeCard(recipe: any): string {
+  const emoji = String(recipe?.emoji || "👨‍🍳").slice(0, 4);
+  const title = String(recipe?.title || "Receta adaptada").trim().slice(0, 80);
+  const servings = Math.max(1, Math.round(Number(recipe?.servings) || 1));
+  const kcal = Math.max(0, Math.round(Number(recipe?.kcal) || 0));
+  const p = Math.max(0, Math.round((Number(recipe?.p) || 0) * 10) / 10);
+  const c = Math.max(0, Math.round((Number(recipe?.c) || 0) * 10) / 10);
+  const f = Math.max(0, Math.round((Number(recipe?.f) || 0) * 10) / 10);
+  const fitReason = String(recipe?.fitReason || "").trim().slice(0, 120);
+  const ingredients = Array.isArray(recipe?.ingredients)
+    ? recipe.ingredients.map((x: any) => `• ${String(x || "").trim()}`).filter((x: string) => x.length > 2).slice(0, 7)
+    : [];
+  const steps = Array.isArray(recipe?.steps)
+    ? recipe.steps.map((x: any, idx: number) => `${idx + 1}. ${String(x || "").trim()}`).filter((x: string) => x.length > 3).slice(0, 4)
+    : [];
+  const tip = String(recipe?.tip || "").trim().slice(0, 110);
+
+  const lines: string[] = [
+    `${emoji} *${title}*${servings > 1 ? ` (${servings} porciones — macros x1)` : " (1 porción)"}`,
+    `🔥 *${kcal} kcal* • 🥩 ${p}g P • 🌾 ${c}g C • 🥑 ${f}g G`,
+  ];
+  if (fitReason) lines.push(`🎯 _${fitReason}_`);
+  if (ingredients.length) {
+    lines.push("", "*Ingredientes:*", ...ingredients);
+  }
+  if (steps.length) {
+    lines.push("", "*Preparación:*", ...steps);
+  }
+  if (tip) {
+    lines.push("", `💡 _${tip}_`);
+  }
+
+  let out = lines.join("\n");
+  // Meta WhatsApp limita body.text de mensajes interactivos con botones a 1024 caracteres
+  if (out.length > 995) {
+    out = out.slice(0, 992).trimEnd() + "…";
+  }
+  return out;
+}
+
 // ---------------- Motor IA Gemini (Texto + Foto + Audio) ----------------
 async function parseUserMessageWithGemini(
   text: string,
@@ -730,20 +816,24 @@ async function parseUserMessageWithGemini(
     stats.allergies?.length ? `Intolerancias: ${stats.allergies.join(", ")}` : "",
   ].filter(Boolean).join(" | ");
 
+  const sr = stats.slotRanges;
+  const rangesLine = `Desayuno ~${sr.breakfast.min}-${sr.breakfast.max} kcal | Almuerzo ~${sr.lunch.min}-${sr.lunch.max} kcal${sr.lunch.fromHistory ? " (tu promedio real)" : ""} | Merienda ~${sr.snack.min}-${sr.snack.max} kcal | Cena ~${sr.dinner.min}-${sr.dinner.max} kcal${sr.dinner.fromHistory ? " (tu promedio real)" : ""}`;
+
   const prompt = `Sos Michu, el gatito asistente nutricional argentino de Michu Fit hablando por WhatsApp con ${userName}.
 ${toneGuide}
 Contexto REAL de hoy de ${userName} (peso actual ${stats.weightKg} kg${prefsLine ? ` • ${prefsLine}` : ""}):
 - Consumió: ${stats.kcal} / ${stats.targetKcal} kcal (le quedan ${stats.remKcal} kcal), proteína ${stats.prot}g / ${stats.targetProt}g, agua ${stats.water}/${stats.waterGoal} vasos.
+- Rango calórico habitual por comida de ${userName}: ${rangesLine}.
 - Comidas REALES guardadas hoy: ${mealsReal}.
 - Entrenamientos REALES guardados hoy: ${exReal}.
-(Si el usuario pide sugerencias de comidas, respetá siempre su dieta/cuidados nutricionales/intolerancias arriba; no des diagnósticos médicos.)
+(Si el usuario pide sugerencias o recetas, respetá SIEMPRE su dieta/cuidados nutricionales/intolerancias arriba; no des diagnósticos médicos.)
 Momento sugerido por horario actual: "${defaultSlot}".
 ${catalogHint}
 ${recentContext}
 
 Analizá el mensaje (texto, foto de comida/tabla nutricional o audio) y devolvé ÚNICAMENTE un JSON válido con esta estructura exacta:
 {
-  "intent": "log_food" | "save_custom_food" | "log_exercise" | "log_water" | "log_weight" | "query_day" | "chat",
+  "intent": "log_food" | "save_custom_food" | "suggest_recipe" | "log_exercise" | "log_water" | "log_weight" | "query_day" | "chat",
   "meal": {
     "name": "Descripción clara y concisa en español argentino (ej: 200g pechuga de pollo + ensalada)",
     "kcal": 0,
@@ -769,6 +859,21 @@ Analizá el mensaje (texto, foto de comida/tabla nutricional o audio) y devolvé
     "isCommercialBrand": true,
     "micros": { "fiber": 0, "sodium": 0, "sugar": 0, "magnesium": 0, "potassium": 0, "calcium": 0, "iron": 0, "vitD": 0 }
   },
+  "recipe": {
+    "title": "Nombre rico y claro en español argentino (ej: Ñoquis con estofado magro)",
+    "emoji": "🍝",
+    "mealType": "breakfast" | "lunch" | "snack" | "dinner" | "extra",
+    "servings": 1,
+    "kcal": 0,
+    "p": 0,
+    "c": 0,
+    "f": 0,
+    "micros": { "fiber": 0, "sodium": 0, "sugar": 0, "magnesium": 0, "potassium": 0, "calcium": 0, "iron": 0, "vitD": 0 },
+    "ingredients": ["160g ñoquis de papa o calabaza", "150g cuadril/peceto magro en cubos", "..."],
+    "steps": ["Paso 1 conciso...", "Paso 2 conciso...", "Paso 3 conciso..."],
+    "fitReason": "Ej: Encaja en tu rango habitual de almuerzo (~500-620 kcal) y suma buena proteína",
+    "tip": "Tip práctico breve (máx 85 chars)"
+  },
   "exercise": {
     "name": "Descripción del ejercicio (ej: Musculación / Gimnasio, Correr, Bici)",
     "minutes": 0,
@@ -781,16 +886,23 @@ Analizá el mensaje (texto, foto de comida/tabla nutricional o audio) y devolvé
   "reply": "Respuesta amable, natural y útil en español rioplatense (máx 350 chars) cuando intent es query_day o chat"
 }
 Reglas ESTRICTAS:
+- RECETAS ADAPTADAS AL USUARIO:
+  * Si pide una receta, cómo preparar o adaptar un plato/antojo (ej: "receta de ñoquis con estofado de carne", "pasame una receta fit de pizza", "qué puedo cocinar con pollo y zapallito", "dame una idea de cena rica con receta") -> intent="suggest_recipe".
+  * Adaptá el plato con ingredientes reales de Argentina (cortes magros como cuadril/peceto/nalga/pechuga, verduras, porciones inteligentes) para que los macros POR PORCIÓN encajen justo dentro de su rango habitual de esa comida (${rangesLine}) y sin pasarse si hoy le quedan pocas calorías (${stats.remKcal} kcal).
+  * Respetá estrictamente su dieta, cuidados (hipertensión -> hierbas/especias y bajo sodio; diabetes -> más fibra/proteína y carbohidratos medidos; colesterol -> cortes magros y oliva medido) e intolerancias.
+  * "ingredients": 4 a 6 ítems breves con gramos/medidas exactas (para 1 porción, o si pidió "para N personas" indicá servings=N con ingredientes para N y macros POR 1 porción).
+  * "steps": 3 o 4 pasos súper claros y concisos (máx 115 chars cada paso) para que se lea cómodo en el celular.
+  * Asegurá coherencia matemática entre gramos de ingredientes y kcal/P/C/G/micros por porción (4*P + 4*C + 9*F ≈ kcal).
 - TABLAS NUTRICIONALES / ALIMENTOS PERSONALIZADOS:
   * Si el usuario pide guardar un alimento frecuente/personalizado (ej: "guardame esto como Tostadas Riera", "agregá a frecuentes", "subí este producto") O envía una FOTO DE UNA TABLA NUTRICIONAL / ENVASE sin decir que lo comió ahora -> intent="save_custom_food". Leé con precisión quirúrgica los valores por porción de la etiqueta en "customFood" (kcal, p, c, f, fiber, sodium, sugar, calcium, iron, etc., unitG en gramos de la porción, unitCount = cantidad de unidades/fetas/galletitas de la porción o 1 si no aplica, isCommercialBrand=true si es producto comercial con marca o tabla nutricional).
   * Si envía una foto de tabla nutricional Y ADEMÁS dice que comió una cantidad (ej: "comí 3 de estas tostadas Riera") -> intent="log_food" calculando "meal" escalado a lo comido, Y TAMBIÉN completá "customFood" con los datos por porción de la etiqueta para ofrecer guardarlo con 1 toque.
 - USO DE ALIMENTOS GUARDADOS: Si el usuario menciona por texto o audio un alimento que figura arriba en "⭐ Alimentos frecuentes guardados" o "🇦🇷 Catálogo global de marcas argentinas", USÁ OBLIGATORIAMENTE esos valores exactos (escalando por regla de tres según unidades o gramos indicados, ej: si la etiqueta es 5 unidades = 118 kcal y comió 3 unidades -> 71 kcal) y poné su nombre en "meal.matchedSavedFood".
-- Si menciona comida/bebida calórica o envía foto de un plato servido o audio contando qué comió -> intent="log_food" con macros realistas (usar mealType indicado si dice desayuné/almorcé/merendé/cené/snack, si no "${defaultSlot}").
+- Si menciona comida/bebida calórica que YA COMIÓ o envía foto de un plato servido o audio contando qué comió -> intent="log_food" con macros realistas (usar mealType indicado si dice desayuné/almorcé/merendé/cené/snack, si no "${defaultSlot}").
 - Si menciona entrenamiento/ejercicio físico que hizo o pide agregar un entrenamiento (ej "hice 40 min de musculación", "corrí 5km", "agregame 40 min de gym") -> intent="log_exercise" calculando kcal realistas según peso ${stats.weightKg} kg y minutos.
 - Si dice que tomó agua (ej "2 vasos de agua", "500ml agua") -> intent="log_water", waterGlasses = vasos de 250ml redondeados (>=1).
 - Si reporta su peso corporal (ej "peso 85.4", "hoy pesé 72,3") -> intent="log_weight", weightKg = número decimal.
 - Si pregunta si algo ya está guardado -> verificá ÚNICAMENTE las listas REALES de arriba. NUNCA afirmes que algo está guardado si no figura en la lista real. Si falta y te está pidiendo agregarlo, usá log_food o log_exercise para guardarlo ahora mismo.
-- Si pregunta cuántas calorías le quedan, qué puede comer o pide consejo -> intent="query_day" usando los datos reales de arriba.
+- Si pregunta cuántas calorías le quedan o pide un consejo rápido sin receta -> intent="query_day" usando los datos reales de arriba.
 - Si solo está saludando o charlando -> intent="chat" (en chat NUNCA digas que guardaste/anotaste nada).
 - Números redondeados a 1 decimal en p/c/f y entero en kcal.`;
 
@@ -952,10 +1064,159 @@ async function handleInteractiveAction(phone: string, user: any, actionId: strin
       "Acciones rápidas",
       [
         { id: "day_summary", title: "📊 Ver resumen de hoy", description: "Calorías, proteína, macros y agua" },
+        { id: "recipe_prompt_help", title: "👨‍🍳 Receta adaptada", description: "Pedime cualquier plato en tu rango" },
         { id: "list_custom_foods", title: "⭐ Mis alimentos guardados", description: "Ver o sumar tus etiquetas frecuentes" },
         { id: "water_plus_1", title: "💧 Sumar 1 vaso de agua", description: "+250 ml a tu hidratación diaria" },
         { id: "undo_last", title: "🗑️ Deshacer última comida", description: "Elimina el último registro de hoy" },
-        { id: "help_how", title: "💡 Cómo registrar", description: "Texto, foto de plato/etiqueta, audio o peso" },
+        { id: "help_how", title: "💡 Cómo registrar", description: "Texto, foto, etiquetas, recetas o audio" },
+      ],
+      user.id,
+      user.name,
+    );
+    return;
+  }
+
+  if (actionId === "recipe_prompt_help") {
+    const st = computeDayStats(td, dateKey);
+    const sr = st.slotRanges;
+    await replyText(
+      phone,
+      `👨‍🍳 *¡Pedime la receta que tengas ganas de comer!*\n\nLa adapto a tus calorías habituales (Almuerzo ~${sr.lunch.min}–${sr.lunch.max} kcal • Cena ~${sr.dinner.min}–${sr.dinner.max} kcal), tu proteína y tus cuidados nutricionales.\n\n*Ejemplos:*\n• _"Receta de ñoquis con estofado de carne"_\n• _"Pasame una cena rica con pollo y zapallito"_\n• _"Receta fit de pizza para 2 personas"_\n\nDespués podés anotarla en tu Diario o pedir una versión más liviana con 1 toque ✨.`,
+      user.id,
+      user.name,
+    );
+    return;
+  }
+
+  if (actionId === "log_pending_recipe") {
+    const rec = td.pendingRecipe;
+    if (!rec || !rec.title) {
+      await replyText(phone, "🐱 Ya no tenía esa receta pendiente. Pedime una nueva cuando quieras y te la armo al toque.", user.id, user.name);
+      return;
+    }
+    const { timeStr, hour } = getArgentinaNow();
+    const slot = ["breakfast", "lunch", "snack", "dinner", "extra"].includes(rec.mealType)
+      ? rec.mealType
+      : defaultMealSlotByHour(hour);
+    const day = ensureTodayRecord(td, dateKey);
+    const mealId = `m-${Date.now()}-wsp`;
+    const newMeal = {
+      id: mealId,
+      name: String(rec.title).slice(0, 140),
+      kcal: Math.max(0, Math.round(Number(rec.kcal) || 0)),
+      p: Math.max(0, Math.round((Number(rec.p) || 0) * 10) / 10),
+      c: Math.max(0, Math.round((Number(rec.c) || 0) * 10) / 10),
+      f: Math.max(0, Math.round((Number(rec.f) || 0) * 10) / 10),
+      emoji: String(rec.emoji || "👨‍🍳").slice(0, 4),
+      mealType: slot,
+      time: timeStr,
+      updatedAt: Date.now(),
+      ...(rec.micros ? { micros: normalizeMicros(rec.micros) } : {}),
+    };
+    day.meals.push(newMeal);
+    await saveUserDoc(user.id, doc);
+    const st = computeDayStats(td, dateKey);
+    const remTxt = st.remKcal >= 0
+      ? `Te quedan *${st.remKcal} kcal* y *${st.remProt}g P* hoy.`
+      : `Te pasaste *${Math.abs(st.remKcal)} kcal* hoy.`;
+    await replyButtons(
+      phone,
+      `👨‍🍳 ¡Receta anotada en *${SLOT_LABELS[slot]}*, ${user.name}!\n${newMeal.emoji} *${newMeal.name}*\n🔥 *${newMeal.kcal} kcal* (${newMeal.p}g P • ${newMeal.c}g C • ${newMeal.f}g G)\n\n${remTxt}`,
+      [
+        { id: `undo:${dateKey}:${mealId}`, title: "🗑️ Deshacer" },
+        { id: `move_menu:${dateKey}:${mealId}`, title: "🕒 Cambiar momento" },
+        { id: "day_summary", title: "📊 Mi día" },
+      ],
+      user.id,
+      user.name,
+    );
+    return;
+  }
+
+  if (actionId === "save_pending_recipe") {
+    const rec = td.pendingRecipe;
+    if (!rec || !rec.title) {
+      await replyText(phone, "🐱 Ya no tenía esa receta pendiente. Pedime una nueva y la guardamos en tus frecuentes.", user.id, user.name);
+      return;
+    }
+    const { customItem } = await upsertCustomAndGlobalFood(user, doc, td, {
+      name: rec.title,
+      brand: "",
+      servingLabel: "1 porción receta",
+      unitG: 350,
+      unitCount: 1,
+      kcal: rec.kcal,
+      p: rec.p,
+      c: rec.c,
+      f: rec.f,
+      emoji: rec.emoji || "👨‍🍳",
+      micros: rec.micros,
+      isCommercialBrand: false, // Receta casera -> solo frecuentes personales del usuario
+    });
+    await replyButtons(
+      phone,
+      `💾 ¡Receta guardada en tus *frecuentes personales* y en la App!\n${customItem.emoji} *${customItem.name}*\n🔥 *${customItem.kcal} kcal* (${customItem.p}g P • ${customItem.c}g C • ${customItem.f}g G)\n\nLa próxima vez solo decime su nombre y te la anoto exacta ✨.`,
+      [
+        { id: `add_custom:${customItem.id}`, title: "➕ Anotar hoy" },
+        { id: "list_custom_foods", title: "⭐ Mis alimentos" },
+      ],
+      user.id,
+      user.name,
+    );
+    return;
+  }
+
+  if (actionId === "lighter_recipe") {
+    const prev = td.pendingRecipe;
+    if (!prev || !prev.title) {
+      await replyText(phone, "🐱 Contame qué receta querés adaptar (ej: _\"Ñoquis con estofado de carne\"_) y te armo una versión bien liviana.", user.id, user.name);
+      return;
+    }
+    const { hour } = getArgentinaNow();
+    const defaultSlot = prev.mealType || defaultMealSlotByHour(hour);
+    const statsBefore = computeDayStats(td, dateKey);
+    const targetLighterKcal = Math.max(260, Math.round((Number(prev.kcal) || 550) - 150));
+    const promptReq = `Quiero una versión MÁS LIVIANA de la receta "${prev.title}" (antes tenía ${prev.kcal} kcal). Recalculala para que quede cerca de ${targetLighterKcal} kcal por porción manteniendo alta proteína y mucho sabor. Respondé con intent="suggest_recipe".`;
+    const parsedLight = await parseUserMessageWithGemini(
+      promptReq,
+      null,
+      statsBefore,
+      user.name || "Campeón",
+      "",
+      defaultSlot,
+      String(td.profile?.moodMode || "tender"),
+      "",
+    );
+    if (!parsedLight || !parsedLight.recipe?.title) {
+      await replyText(phone, "🐱 Se me cortó justo al recalcular la versión liviana. Tocá de nuevo *🔄 Más liviana* o escribime qué ajuste preferís.", user.id, user.name);
+      return;
+    }
+    const rec = parsedLight.recipe;
+    const savedPending = {
+      title: String(rec.title).slice(0, 120),
+      emoji: String(rec.emoji || "👨‍🍳").slice(0, 4),
+      mealType: ["breakfast", "lunch", "snack", "dinner", "extra"].includes(rec.mealType) ? rec.mealType : defaultSlot,
+      servings: Math.max(1, Math.round(Number(rec.servings) || 1)),
+      kcal: Math.max(0, Math.round(Number(rec.kcal) || 0)),
+      p: Math.max(0, Math.round((Number(rec.p) || 0) * 10) / 10),
+      c: Math.max(0, Math.round((Number(rec.c) || 0) * 10) / 10),
+      f: Math.max(0, Math.round((Number(rec.f) || 0) * 10) / 10),
+      micros: normalizeMicros(rec.micros),
+      ingredients: Array.isArray(rec.ingredients) ? rec.ingredients.slice(0, 7) : [],
+      steps: Array.isArray(rec.steps) ? rec.steps.slice(0, 4) : [],
+      fitReason: String(rec.fitReason || "").slice(0, 120),
+      tip: String(rec.tip || "").slice(0, 110),
+      createdAt: Date.now(),
+    };
+    td.pendingRecipe = savedPending;
+    await saveUserDoc(user.id, doc);
+    await replyButtons(
+      phone,
+      formatRecipeCard(savedPending),
+      [
+        { id: "log_pending_recipe", title: "🍽️ Anotar receta" },
+        { id: "lighter_recipe", title: "🔄 Más liviana" },
+        { id: "save_pending_recipe", title: "💾 Guardar receta" },
       ],
       user.id,
       user.name,
@@ -966,7 +1227,7 @@ async function handleInteractiveAction(phone: string, user: any, actionId: strin
   if (actionId === "help_how") {
     await replyText(
       phone,
-      `🐱 *Formas rápidas de usar Michu por WhatsApp:*\n\n• 🍽️ *Texto:* "200g pollo con ensalada y 1 huevo"\n• 📸 *Foto de plato:* sacale foto a tu comida y te calculo todo\n• 🏷️ *Etiqueta / alimento frecuente:* mandame foto de la tabla nutricional (ej: _"Guardá esto como Tostadas Riera"_) y después con solo nombrarlo uso tus valores exactos\n• 🎙️ *Audio:* mandame una nota de voz diciendo qué comiste\n• 💧 *Agua:* "tomé 2 vasos de agua" • ⚖️ *Peso:* "peso 85.4"\n• ⭐ *Frecuentes:* escribí _"mis alimentos"_ para ver los que guardaste`,
+      `🐱 *Formas rápidas de usar Michu por WhatsApp:*\n\n• 🍽️ *Texto:* "200g pollo con ensalada y 1 huevo"\n• 📸 *Foto de plato:* sacale foto a tu comida y te calculo todo\n• 🏷️ *Etiqueta / frecuente:* mandame foto de la tabla nutricional (ej: _"Guardá esto como Tostadas Riera"_) y después con nombrarlo uso tus valores exactos\n• 👨‍🍳 *Receta adaptada:* pedime cualquier plato (ej: _"Receta de ñoquis con estofado"_) y la ajusto a tu rango de almuerzo/cena\n• 🎙️ *Audio:* nota de voz contando qué comiste\n• 💧 *Agua:* "2 vasos de agua" • ⚖️ *Peso:* "peso 85.4" • ⭐ _"mis alimentos"_`,
       user.id,
       user.name,
     );
@@ -1383,6 +1644,37 @@ Deno.serve(async (req: Request) => {
           { id: `add_custom:${customItem.id}`, title: "➕ Sumar 1 porción" },
           { id: "list_custom_foods", title: "⭐ Mis alimentos" },
           { id: `del_custom:${customItem.id}`, title: "🗑️ Quitar" },
+        ],
+        user.id,
+        user.name,
+      );
+    } else if (parsed.intent === "suggest_recipe" && parsed.recipe?.title) {
+      const rec = parsed.recipe;
+      const savedPending = {
+        title: String(rec.title).slice(0, 120),
+        emoji: String(rec.emoji || "👨‍🍳").slice(0, 4),
+        mealType: ["breakfast", "lunch", "snack", "dinner", "extra"].includes(rec.mealType) ? rec.mealType : defaultSlot,
+        servings: Math.max(1, Math.round(Number(rec.servings) || 1)),
+        kcal: Math.max(0, Math.round(Number(rec.kcal) || 0)),
+        p: Math.max(0, Math.round((Number(rec.p) || 0) * 10) / 10),
+        c: Math.max(0, Math.round((Number(rec.c) || 0) * 10) / 10),
+        f: Math.max(0, Math.round((Number(rec.f) || 0) * 10) / 10),
+        micros: normalizeMicros(rec.micros),
+        ingredients: Array.isArray(rec.ingredients) ? rec.ingredients.slice(0, 7) : [],
+        steps: Array.isArray(rec.steps) ? rec.steps.slice(0, 4) : [],
+        fitReason: String(rec.fitReason || "").slice(0, 120),
+        tip: String(rec.tip || "").slice(0, 110),
+        createdAt: Date.now(),
+      };
+      td.pendingRecipe = savedPending;
+      await saveUserDoc(user.id, doc);
+      await replyButtons(
+        from,
+        formatRecipeCard(savedPending),
+        [
+          { id: "log_pending_recipe", title: "🍽️ Anotar receta" },
+          { id: "lighter_recipe", title: "🔄 Más liviana" },
+          { id: "save_pending_recipe", title: "💾 Guardar receta" },
         ],
         user.id,
         user.name,
