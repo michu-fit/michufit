@@ -5997,10 +5997,13 @@
         const customSubject = isReset
           ? `🔑 ${otpCode} es tu código para recuperar tu clave en Michu Fit`
           : `🔑 ${otpCode} es tu código de verificación de Michu Fit`;
+        const cleanOtpName = String(userName || "").trim();
+        const hasRealOtpName = cleanOtpName && !/^(campe[oó]n|usuario)$/i.test(cleanOtpName) && !cleanOtpName.includes("@");
+        const otpGreeting = hasRealOtpName ? `¡Hola <strong>${cleanOtpName.replace(/[<>&]/g, "")}</strong>!` : `¡Hola!`;
         const customHtml = `<div style="font-family:Arial,sans-serif;max-width:480px;margin:0 auto;border:2px solid #10b981;border-radius:18px;overflow:hidden;background:#ffffff;">`
           + `<div style="background:linear-gradient(135deg,#12ad82,#0d8f6b);color:#ffffff;padding:18px 22px;font-size:19px;font-weight:bold;text-align:center;">🐱 Michu Fit — ${isReset ? "Recuperación de Clave" : "Verificación de Correo"}</div>`
           + `<div style="padding:22px 24px;color:#0f172a;font-size:15px;line-height:1.5;text-align:center;">`
-          + `<p style="margin:0 0 12px;">¡Hola <strong>${String(userName || "campeón").replace(/[<>&]/g, "")}</strong>! Ingresá este código de 6 dígitos en la app para ${isReset ? "guardar tu nueva contraseña" : "activar tu cuenta al instante"}:</p>`
+          + `<p style="margin:0 0 12px;">${otpGreeting} Ingresá este código de 6 dígitos en la app para ${isReset ? "guardar tu nueva contraseña" : "activar tu cuenta al instante"}:</p>`
           + `<div style="margin:18px auto;padding:14px 20px;background:#f0fdf4;border:2px dashed #10b981;border-radius:14px;font-size:32px;font-weight:900;letter-spacing:8px;color:#047857;">${otpCode}</div>`
           + `<p style="margin:12px 0 0;font-size:12px;color:#64748b;">Este código vence en 15 minutos. Si no solicitaste este acceso, podés ignorar este mensaje.</p>`
           + `</div></div>`;
