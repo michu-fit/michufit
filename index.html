@@ -3301,16 +3301,30 @@
                           <option value="90">Cada 1 h 30 m</option>
                           <option value="120" selected>Cada 2 horas</option>
                           <option value="180">Cada 3 horas</option>
+                          <option value="custom">⚙️ Personalizada...</option>
                         </select>
                       </div>
                       <div class="field" style="margin:0;">
-                        <label for="selWaterReminderHours" style="font-size:0.7rem;">Horario activo</label>
+                        <label for="selWaterReminderHours" style="font-size:0.7rem;">Franjas activas</label>
                         <select id="selWaterReminderHours" style="padding:6px 8px;font-size:0.78rem;">
                           <option value="8-20">08:00 a 20:00</option>
                           <option value="9-21" selected>09:00 a 21:00</option>
                           <option value="10-22">10:00 a 22:00</option>
+                          <option value="custom">⚙️ Franjas personalizadas...</option>
                         </select>
                       </div>
+                    </div>
+                    <div id="waterCustomIntervalRow" style="display:none;align-items:center;gap:8px;padding:6px 9px;border-radius:9px;background:var(--bg-card);border:1px solid var(--border);">
+                      <label for="inpWaterCustomMin" style="font-size:0.74rem;font-weight:700;color:var(--text-muted);white-space:nowrap;">⏱️ Cada</label>
+                      <input type="number" id="inpWaterCustomMin" min="15" max="480" step="5" value="75" inputmode="numeric" style="width:74px;padding:5px 8px;font-size:0.82rem;font-weight:800;text-align:center;" />
+                      <span style="font-size:0.74rem;color:var(--text-muted);font-weight:700;">minutos (15 a 480)</span>
+                    </div>
+                    <div id="waterCustomWindowsBox" style="display:none;flex-direction:column;gap:6px;padding:8px 10px;border-radius:10px;background:var(--bg-card);border:1px solid var(--border);">
+                      <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+                        <span style="font-size:0.72rem;font-weight:800;color:var(--text);">🕒 Tus franjas del día (ej: 08–11, 15–17, 20–22)</span>
+                        <button type="button" class="btn btn-sm" id="btnAddWaterWindow" style="padding:2px 8px;font-size:0.7rem;">+ Franja</button>
+                      </div>
+                      <div id="waterWindowsList" style="display:flex;flex-direction:column;gap:5px;"></div>
                     </div>
                     <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
                       <span id="waterReminderHintText" style="font-size:0.71rem;color:var(--text-muted);line-height:1.3;flex:1;min-width:160px;">
@@ -28348,12 +28362,32 @@ Respondé en español rioplatense ("vos"), en 2 a 3 oraciones cortas y contunden
 
       function getWaterReminderCfg() {
         const saved = (appData && appData.profile && appData.profile.waterReminder) || {};
+        const intervalMin = Math.max(15, Math.min(480, Number(saved.intervalMin) || 120));
+        const presetInts = [60, 90, 120, 180];
+        const intervalMode = saved.intervalMode || (presetInts.includes(intervalMin) ? String(intervalMin) : "custom");
+        const startHour = Number(saved.startHour) || 9;
+        const endHour = Number(saved.endHour) || 21;
+        const rawWins = Array.isArray(saved.windows) && saved.windows.length
+          ? saved.windows.filter(w => w && Number(w.end) > Number(w.start)).slice(0, 4)
+          : [{ start: startHour, end: endHour }];
+        const presetKey = rawWins.length === 1 ? `${rawWins[0].start}-${rawWins[0].end}` : "custom";
+        const scheduleMode = saved.scheduleMode || (["8-20", "9-21", "10-22"].includes(presetKey) ? presetKey : "custom");
         return {
           enabled: Boolean(saved.enabled),
-          intervalMin: Number(saved.intervalMin) || 120,
-          startHour: Number(saved.startHour) || 9,
-          endHour: Number(saved.endHour) || 21
+          intervalMin,
+          intervalMode,
+          scheduleMode,
+          windows: rawWins,
+          startHour: rawWins[0].start,
+          endHour: rawWins[rawWins.length - 1].end
         };
+      }
+
+      function windowsToCsv(windows) {
+        return (windows || [{ start: 9, end: 21 }])
+          .filter(w => Number(w.end) > Number(w.start))
+          .map(w => `${Number(w.start)}-${Number(w.end)}`)
+          .join(",") || "9-21";
       }
 
       function getTodayWaterStats() {
@@ -28367,16 +28401,28 @@ Respondé en español rioplatense ("vos"), en 2 a 3 oraciones cortas y contunden
       function pushWaterConfigToNative(cfg) {
         if (!hasNativeWaterBridge()) return;
         const { dKey, glasses, goal } = getTodayWaterStats();
+        const csv = windowsToCsv(cfg.windows);
         try {
-          window.MichuAndroidHealth.configureWaterReminder(
-            Boolean(cfg.enabled),
-            Number(cfg.intervalMin) || 120,
-            Number(cfg.startHour) || 9,
-            Number(cfg.endHour) || 21,
-            glasses,
-            goal,
-            dKey
-          );
+          if (typeof window.MichuAndroidHealth.configureWaterReminderWindows === "function") {
+            window.MichuAndroidHealth.configureWaterReminderWindows(
+              Boolean(cfg.enabled),
+              Number(cfg.intervalMin) || 120,
+              csv,
+              glasses,
+              goal,
+              dKey
+            );
+          } else {
+            window.MichuAndroidHealth.configureWaterReminder(
+              Boolean(cfg.enabled),
+              Number(cfg.intervalMin) || 120,
+              Number(cfg.startHour) || 9,
+              Number(cfg.endHour) || 21,
+              glasses,
+              goal,
+              dKey
+            );
+          }
         } catch (_) {}
       }
 
@@ -28389,11 +28435,84 @@ Respondé en español rioplatense ("vos"), en 2 a 3 oraciones cortas y contunden
         }
       }
 
+      function buildHourOptionsHtml(selectedHour, minH = 5, maxH = 23) {
+        let html = "";
+        for (let h = minH; h <= maxH; h++) {
+          html += `<option value="${h}" ${h === selectedHour ? "selected" : ""}>${String(h).padStart(2, "0")}:00</option>`;
+        }
+        return html;
+      }
+
+      function renderWaterWindowsList(windows) {
+        const listEl = document.getElementById("waterWindowsList");
+        const btnAdd = document.getElementById("btnAddWaterWindow");
+        if (!listEl) return;
+        const safe = (Array.isArray(windows) && windows.length) ? windows : [{ start: 8, end: 11 }, { start: 15, end: 17 }, { start: 20, end: 22 }];
+        if (btnAdd) btnAdd.style.display = safe.length >= 4 ? "none" : "inline-flex";
+        listEl.innerHTML = safe.map((w, idx) => `
+          <div style="display:flex;align-items:center;gap:6px;">
+            <span style="font-size:0.72rem;color:var(--text-muted);font-weight:800;min-width:16px;">${idx + 1}.</span>
+            <select data-win-start="${idx}" style="flex:1;padding:5px 7px;font-size:0.76rem;">
+              ${buildHourOptionsHtml(Number(w.start) || 8, 5, 22)}
+            </select>
+            <span style="font-size:0.74rem;color:var(--text-muted);font-weight:700;">a</span>
+            <select data-win-end="${idx}" style="flex:1;padding:5px 7px;font-size:0.76rem;">
+              ${buildHourOptionsHtml(Number(w.end) || 12, 6, 23)}
+            </select>
+            ${safe.length > 1 ? `<button type="button" class="btn btn-sm" data-win-del="${idx}" style="padding:3px 7px;font-size:0.72rem;" title="Quitar franja">✕</button>` : ""}
+          </div>
+        `).join("");
+
+        listEl.querySelectorAll("[data-win-start], [data-win-end]").forEach(sel => {
+          sel.addEventListener("change", () => {
+            const cfg = getWaterReminderCfg();
+            const wins = [...(cfg.windows || [])];
+            const idx = Number(sel.getAttribute("data-win-start") ?? sel.getAttribute("data-win-end"));
+            if (!wins[idx]) return;
+            const sSel = listEl.querySelector(`[data-win-start="${idx}"]`);
+            const eSel = listEl.querySelector(`[data-win-end="${idx}"]`);
+            let sH = Number(sSel?.value) || 8;
+            let eH = Number(eSel?.value) || (sH + 2);
+            if (eH <= sH) eH = Math.min(23, sH + 1);
+            wins[idx] = { start: sH, end: eH };
+            persistCustomWindows(wins);
+          });
+        });
+        listEl.querySelectorAll("[data-win-del]").forEach(btn => {
+          btn.addEventListener("click", () => {
+            const idx = Number(btn.getAttribute("data-win-del"));
+            const cfg = getWaterReminderCfg();
+            const wins = [...(cfg.windows || [])];
+            if (wins.length > 1) {
+              wins.splice(idx, 1);
+              persistCustomWindows(wins);
+            }
+          });
+        });
+      }
+
+      function persistCustomWindows(windows) {
+        if (!appData || !appData.profile) return;
+        const cfg = getWaterReminderCfg();
+        cfg.scheduleMode = "custom";
+        cfg.windows = windows;
+        cfg.startHour = windows[0].start;
+        cfg.endHour = windows[windows.length - 1].end;
+        cfg.updatedAt = Date.now();
+        appData.profile.waterReminder = cfg;
+        renderWaterReminderControls();
+        pushWaterConfigToNative(cfg);
+        saveToServer();
+      }
+
       function renderWaterReminderControls() {
         const chk = document.getElementById("chkWaterReminderEnabled");
         const row = document.getElementById("waterReminderOptionsRow");
         const selInt = document.getElementById("selWaterReminderInterval");
         const selHrs = document.getElementById("selWaterReminderHours");
+        const custIntRow = document.getElementById("waterCustomIntervalRow");
+        const inpCustMin = document.getElementById("inpWaterCustomMin");
+        const custWinBox = document.getElementById("waterCustomWindowsBox");
         const hint = document.getElementById("waterReminderHintText");
         const btnTest = document.getElementById("btnTestWaterReminder");
         if (!chk || !row) return;
@@ -28401,12 +28520,19 @@ Respondé en español rioplatense ("vos"), en 2 a 3 oraciones cortas y contunden
         const cfg = getWaterReminderCfg();
         chk.checked = cfg.enabled;
         row.style.display = cfg.enabled ? "flex" : "none";
-        if (selInt) selInt.value = String(cfg.intervalMin);
-        if (selHrs) selHrs.value = `${cfg.startHour}-${cfg.endHour}`;
+        if (selInt) selInt.value = cfg.intervalMode;
+        if (custIntRow) custIntRow.style.display = cfg.intervalMode === "custom" ? "flex" : "none";
+        if (inpCustMin && document.activeElement !== inpCustMin) inpCustMin.value = String(cfg.intervalMin);
+        if (selHrs) selHrs.value = cfg.scheduleMode;
+        if (custWinBox) {
+          custWinBox.style.display = cfg.scheduleMode === "custom" ? "flex" : "none";
+          if (cfg.scheduleMode === "custom") renderWaterWindowsList(cfg.windows);
+        }
 
         const isAndroidWV = Boolean(window.MichuAndroidHealth && typeof window.MichuAndroidHealth.requestAndReadTodayHealth === "function");
         if (hasNativeWaterBridge()) {
-          if (hint) hint.textContent = "Se silencia sola al llegar a tu meta de vasos hoy y nunca suena de noche.";
+          const wSummary = cfg.windows.map(w => `${String(w.start).padStart(2, "0")}–${String(w.end).padStart(2, "0")}h`).join(", ");
+          if (hint) hint.textContent = `Activo cada ${cfg.intervalMin} min en ${wSummary}. Se silencia al cumplir tu meta.`;
           if (btnTest) btnTest.style.display = "inline-flex";
         } else if (isAndroidWV) {
           if (hint) hint.textContent = "Actualizá la App Android a v1.20 para recibir alertas con la pantalla apagada.";
@@ -28422,13 +28548,31 @@ Respondé en español rioplatense ("vos"), en 2 a 3 oraciones cortas y contunden
         const chk = document.getElementById("chkWaterReminderEnabled");
         const selInt = document.getElementById("selWaterReminderInterval");
         const selHrs = document.getElementById("selWaterReminderHours");
+        const inpCustMin = document.getElementById("inpWaterCustomMin");
         if (!appData || !appData.profile || !chk) return;
-        const hrsParts = String(selHrs?.value || "9-21").split("-");
+        const prev = getWaterReminderCfg();
+        const intMode = selInt?.value || "120";
+        const intervalMin = intMode === "custom"
+          ? Math.max(15, Math.min(480, Math.round(Number(inpCustMin?.value) || prev.intervalMin || 75)))
+          : (Number(intMode) || 120);
+        const schedMode = selHrs?.value || "9-21";
+        let windows;
+        if (schedMode === "custom") {
+          windows = (prev.scheduleMode === "custom" && prev.windows.length)
+            ? prev.windows
+            : [{ start: 8, end: 11 }, { start: 15, end: 17 }, { start: 20, end: 22 }];
+        } else {
+          const hrsParts = schedMode.split("-");
+          windows = [{ start: Number(hrsParts[0]) || 9, end: Number(hrsParts[1]) || 21 }];
+        }
         const cfg = {
           enabled: Boolean(chk.checked),
-          intervalMin: Number(selInt?.value) || 120,
-          startHour: Number(hrsParts[0]) || 9,
-          endHour: Number(hrsParts[1]) || 21,
+          intervalMin,
+          intervalMode: intMode,
+          scheduleMode: schedMode,
+          windows,
+          startHour: windows[0].start,
+          endHour: windows[windows.length - 1].end,
           updatedAt: Date.now()
         };
         appData.profile.waterReminder = cfg;
@@ -28440,6 +28584,17 @@ Respondé en español rioplatense ("vos"), en 2 a 3 oraciones cortas y contunden
       document.getElementById("chkWaterReminderEnabled")?.addEventListener("change", saveWaterReminderFromUI);
       document.getElementById("selWaterReminderInterval")?.addEventListener("change", saveWaterReminderFromUI);
       document.getElementById("selWaterReminderHours")?.addEventListener("change", saveWaterReminderFromUI);
+      document.getElementById("inpWaterCustomMin")?.addEventListener("change", saveWaterReminderFromUI);
+      document.getElementById("btnAddWaterWindow")?.addEventListener("click", () => {
+        const cfg = getWaterReminderCfg();
+        const wins = [...(cfg.windows || [])];
+        if (wins.length >= 4) return;
+        const lastEnd = wins.length ? Number(wins[wins.length - 1].end) : 12;
+        const nextS = Math.min(21, lastEnd + 2);
+        const nextE = Math.min(23, nextS + 2);
+        wins.push({ start: nextS, end: nextE });
+        persistCustomWindows(wins);
+      });
       document.getElementById("btnTestWaterReminder")?.addEventListener("click", () => {
         if (window.MichuAndroidHealth && typeof window.MichuAndroidHealth.sendTestWaterReminderNow === "function") {
           syncWaterProgressToNative();
