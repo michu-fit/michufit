@@ -2916,6 +2916,9 @@
         <button type="button" class="btn btn-sm" onclick="window.openExcelPlanModal && window.openExcelPlanModal()">
           📅 Importar Plan Mensual (Excel)
         </button>
+        <button type="button" class="btn btn-sm" onclick="window.openExerciseRoutineModal && window.openExerciseRoutineModal()">
+          🏋️ Importar Rutina de Ejercicios (Excel)
+        </button>
         <button type="button" class="btn btn-sm" id="btnOpenSettings" onclick="window.openModal && window.openModal('modalSettings')">
           📦 Backup / Importar Datos
         </button>
@@ -4536,6 +4539,73 @@
     </div>
   </div>
 
+  <!-- MODAL: IMPORTAR RUTINA DE EJERCICIOS DESDE EXCEL (EJEMPLO + CHECKLIST) -->
+  <div class="custom-modal-overlay" id="modalExerciseRoutine" role="dialog" aria-modal="true">
+    <div class="modal-inner" style="max-width:580px;">
+      <div class="card-header">
+        <div class="card-title">🏋️ Rutina de Ejercicios (Excel + Checklist)</div>
+        <button type="button" class="btn btn-sm" data-close-modal="modalExerciseRoutine">✕</button>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:13px;font-size:0.86rem;">
+        <div style="background:var(--accent-soft);border:1px solid rgba(14,159,119,0.32);padding:12px 14px;border-radius:12px;">
+          <strong style="color:var(--accent);display:block;margin-bottom:4px;">💡 ¿Cómo funciona la rutina de ejercicios?</strong>
+          <p style="font-size:0.79rem;color:var(--text);line-height:1.45;">
+            1. Descargá la plantilla Excel de ejemplo: incluye <strong>Rutina Semanal</strong> (Lunes a Domingo — se repite automáticamente todo el mes) y <strong>Calendario por Fechas</strong>.<br/>
+            2. Cargá la actividad, el detalle de ejercicios/series/reps y los minutos. <strong>No hace falta poner calorías</strong>: Michu calcula el gasto activo según tu peso actual.<br/>
+            3. En cada día del Diario vas a ver tu rutina con el casillero <strong>⬜ Planificado</strong>. Al tildarlo pasa a <strong>✅ Realizado</strong> y suma ese gasto calórico a tu día.
+          </p>
+        </div>
+
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:space-between;background:var(--bg-card);padding:11px 13px;border-radius:11px;border:1px solid var(--border);">
+          <div>
+            <strong style="font-size:0.84rem;display:block;">1️⃣ Plantilla de rutina lista para usar</strong>
+            <span style="font-size:0.75rem;color:var(--text-muted);">Trae ejemplo semanal (Pecho/Piernas/Espalda/Cardio) + calendario por fechas</span>
+          </div>
+          <button type="button" class="btn btn-sm btn-primary" onclick="window.downloadExerciseRoutineTemplate && window.downloadExerciseRoutineTemplate()">
+            📥 Descargar Ejemplo (.xlsx)
+          </button>
+        </div>
+
+        <div class="form-grid">
+          <div class="field">
+            <label for="exRoutineMonthInput">2️⃣ Mes de aplicación</label>
+            <input type="month" id="exRoutineMonthInput" />
+          </div>
+          <div class="field">
+            <label for="exRoutineMergeMode">Modo de carga</label>
+            <select id="exRoutineMergeMode">
+              <option value="replace_pending">Actualizar pendientes (conservar entrenos ya realizados)</option>
+              <option value="append">Sumar a los entrenos existentes en cada día</option>
+              <option value="overwrite_all">Reemplazar todos los entrenos de esos días</option>
+            </select>
+          </div>
+        </div>
+
+        <div style="border:2px dashed var(--accent);border-radius:13px;padding:16px;text-align:center;background:var(--bg-card);">
+          <div style="font-size:1.8rem;margin-bottom:4px;">🏋️</div>
+          <strong style="display:block;font-size:0.92rem;margin-bottom:6px;">3️⃣ Subí tu rutina en Excel (.xlsx, .xls o .csv)</strong>
+          <label class="btn btn-primary" style="cursor:pointer;display:inline-flex;">
+            📤 Elegir archivo Excel de rutina
+            <input type="file" id="exRoutineFileInput" accept=".xlsx,.xls,.csv,.tsv" style="display:none;" />
+          </label>
+          <div id="exRoutinePreviewBox" style="display:none;margin-top:12px;text-align:left;background:var(--bg);border:1px solid var(--border);border-radius:10px;padding:10px 12px;max-height:200px;overflow-y:auto;font-size:0.78rem;"></div>
+        </div>
+
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;padding-top:6px;border-top:1px solid var(--border);">
+          <button type="button" class="btn btn-sm btn-danger" id="btnClearPendingExRoutineMonth" title="Borra únicamente las sesiones planificadas que aún no fueron tildadas como realizadas">
+            🗑️ Limpiar rutina pendiente
+          </button>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-left:auto;">
+            <button type="button" class="btn" data-close-modal="modalExerciseRoutine">Cerrar</button>
+            <button type="button" class="btn btn-primary" id="btnConfirmApplyExRoutine" disabled>
+              ✅ Cargar Rutina en mi Calendario
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- OVERLAY PANTALLA DE LOGIN / CREACIÓN DE CUENTA / SALA DE ESPERA DE APROBACIÓN -->
   <div class="custom-modal-overlay" id="modalAuthOverlay" data-auth-mode="splash" role="dialog" aria-modal="true" style="background:radial-gradient(circle at 50% 18%, rgba(16, 185, 129, 0.16) 0%, transparent 54%), linear-gradient(165deg, #0b1215 0%, #111e22 52%, #0c1417 100%);">
     <div class="modal-inner" style="max-width:480px;">
@@ -4869,7 +4939,12 @@
     <div class="modal-inner">
       <div class="card-header">
         <div class="card-title">🏃 Registrar Ejercicio y Estimar Gasto con IA</div>
-        <button type="button" class="btn btn-sm" data-close-modal="modalAddExercise">✕</button>
+        <div style="display:flex;align-items:center;gap:6px;">
+          <button type="button" class="btn btn-sm" onclick="closeModal('modalAddExercise'); window.openExerciseRoutineModal && window.openExerciseRoutineModal();" title="Importar rutina mensual o semanal desde Excel">
+            📋 Rutina Excel
+          </button>
+          <button type="button" class="btn btn-sm" data-close-modal="modalAddExercise">✕</button>
+        </div>
       </div>
       <form id="manualExerciseForm" class="form-grid">
         <div class="field" style="grid-column: 1 / -1;">
@@ -7615,6 +7690,17 @@
       return !m.planned || Boolean(m.checked);
     }
 
+    function isExerciseDone(ex) {
+      return !ex || !ex.planned || Boolean(ex.checked);
+    }
+
+    function recalcDayExerciseKcal(day) {
+      if (!day) return 0;
+      day.exercises = Array.isArray(day.exercises) ? day.exercises : [];
+      day.exerciseKcal = day.exercises.reduce((acc, x) => acc + (isExerciseDone(x) ? (Number(x.kcal) || 0) : 0), 0);
+      return day.exerciseKcal;
+    }
+
     function getDayTotals(dateKey) {
       const day = appData.days[dateKey];
       if (!day) {
@@ -7655,7 +7741,9 @@
         c: Math.round(c * 10) / 10,
         f: Math.round(f * 10) / 10,
         water: Number(day.water) || 0,
-        exerciseKcal: Number(day.exerciseKcal) || 0,
+        exerciseKcal: Array.isArray(day.exercises) && day.exercises.length > 0
+          ? day.exercises.reduce((acc, x) => acc + (isExerciseDone(x) ? (Number(x.kcal) || 0) : 0), 0)
+          : (Number(day.exerciseKcal) || 0),
         mealCount: eatenCount,
         plannedTotalCount,
         plannedCheckedCount,
@@ -8056,7 +8144,7 @@
           merged.days[dateKey] = JSON.parse(JSON.stringify(lDay));
           merged.days[dateKey].meals = (merged.days[dateKey].meals || []).filter(m => m && !delItemSet.has(m.id));
           merged.days[dateKey].exercises = (merged.days[dateKey].exercises || []).filter(ex => ex && !delItemSet.has(ex.id));
-          merged.days[dateKey].exerciseKcal = merged.days[dateKey].exercises.reduce((acc, x) => acc + (Number(x.kcal) || 0), 0);
+          merged.days[dateKey].exerciseKcal = recalcDayExerciseKcal(merged.days[dateKey]);
           hadLocalChanges = true;
           continue;
         }
@@ -8152,7 +8240,7 @@
           hadLocalChanges = true;
         }
 
-        sDay.exerciseKcal = sDay.exercises.reduce((acc, x) => acc + (Number(x.kcal) || 0), 0);
+        recalcDayExerciseKcal(sDay);
         if ((lDay.water || 0) > (sDay.water || 0)) {
           sDay.water = lDay.water;
           hadLocalChanges = true;
@@ -10442,53 +10530,86 @@
       // Tarjeta de Entrenamiento / Actividad Física del Día
       day.exercises = day.exercises || [];
       const exItems = day.exercises;
-      const totalExKcal = Number(day.exerciseKcal) || 0;
-      const totalExMin = exItems.reduce((acc, x) => acc + (Number(x.minutes) || 0), 0);
+      const totalExKcal = recalcDayExerciseKcal(day);
+      const totalExMin = exItems.reduce((acc, x) => acc + (isExerciseDone(x) ? (Number(x.minutes) || 0) : 0), 0);
+      const plannedExCount = exItems.filter(x => x.planned).length;
+      const plannedExDone = exItems.filter(x => x.planned && x.checked).length;
 
       const exCard = document.createElement("div");
       exCard.className = "meal-card";
-      exCard.style.borderColor = totalExKcal > 0 ? "rgba(34, 197, 94, 0.4)" : "var(--border)";
+      exCard.style.borderColor = totalExKcal > 0
+        ? "rgba(34, 197, 94, 0.4)"
+        : (plannedExCount > 0 ? "rgba(168, 85, 247, 0.4)" : "var(--border)");
 
       let exItemsHtml = "";
       if (exItems.length === 0) {
         exItemsHtml = `<div style="font-size:0.8rem;color:var(--text-muted);padding:10px 4px;">Sin entrenamientos registrados hoy.</div>`;
       } else {
-        exItemsHtml = exItems.map(ex => `
-          <div class="meal-item">
-            <div class="meal-item-left">
-              <span style="font-size:1.25rem;">${ex.emoji || "🏃"}</span>
-              <div>
-                <div class="meal-item-title">${ex.name}</div>
-                <div class="meal-item-macros">⏱️ ${ex.minutes || 45} min ${ex.time ? `• 🕒 ${ex.time}` : ""}</div>
+        exItemsHtml = exItems.map(ex => {
+          const isPlanned = Boolean(ex.planned);
+          const isDone = isExerciseDone(ex);
+          const itemCls = isPlanned ? (isDone ? "meal-item planned-checked" : "meal-item planned-pending") : "meal-item";
+          const checkBtn = isPlanned
+            ? `<button type="button" class="plan-check-btn ${isDone ? "checked" : ""}" data-toggle-ex-check="${ex.id}" title="${isDone ? "Marcar como pendiente" : "Marcar rutina como realizada"}" style="width:24px;height:24px;border-radius:7px;border:1.8px solid ${isDone ? "var(--accent)" : "var(--purple)"};background:${isDone ? "var(--accent)" : "transparent"};color:#fff;font-size:0.8rem;font-weight:900;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;">${isDone ? "✓" : ""}</button>`
+            : "";
+          const badgeHtml = isPlanned
+            ? (isDone
+                ? `<span style="font-size:0.66rem;font-weight:800;padding:1px 6px;border-radius:999px;background:var(--accent-soft);color:var(--accent);margin-left:5px;">✅ Realizado</span>`
+                : `<span style="font-size:0.66rem;font-weight:800;padding:1px 6px;border-radius:999px;background:var(--purple-soft);color:var(--purple);margin-left:5px;">⬜ Planificado</span>`)
+            : "";
+          const detailsHtml = ex.details
+            ? `<div style="font-size:0.73rem;color:var(--text-muted);margin-top:3px;line-height:1.35;">${ex.details}</div>`
+            : "";
+          const notesHtml = ex.notes
+            ? `<div style="font-size:0.7rem;color:var(--accent);margin-top:2px;font-weight:600;">💡 ${ex.notes}</div>`
+            : "";
+          return `
+            <div class="${itemCls}" style="align-items:flex-start;">
+              <div class="meal-item-left" style="align-items:flex-start;">
+                ${checkBtn}
+                <span style="font-size:1.25rem;line-height:1.1;">${ex.emoji || "🏃"}</span>
+                <div style="min-width:0;">
+                  <div class="meal-item-title">${ex.name}${badgeHtml}</div>
+                  <div class="meal-item-macros">⏱️ ${ex.minutes || 45} min ${ex.time ? `• 🕒 ${ex.time}` : ""}</div>
+                  ${detailsHtml}
+                  ${notesHtml}
+                </div>
+              </div>
+              <div class="meal-item-right" style="flex-shrink:0;">
+                <strong style="color:${isDone ? "var(--accent)" : "var(--text-muted)"};">${isDone ? `-${ex.kcal}` : `~${ex.kcal}`} kcal</strong>
+                <button type="button" class="icon-del" data-edit-ex-id="${ex.id}" title="Editar pasos o calorías">✏️</button>
+                <button type="button" class="icon-del" data-del-ex-id="${ex.id}" title="Eliminar ejercicio">🗑️</button>
               </div>
             </div>
-            <div class="meal-item-right">
-              <strong style="color:var(--accent);">-${ex.kcal} kcal</strong>
-              <button type="button" class="icon-del" data-edit-ex-id="${ex.id}" title="Editar pasos o calorías">✏️</button>
-              <button type="button" class="icon-del" data-del-ex-id="${ex.id}" title="Eliminar ejercicio">🗑️</button>
-            </div>
-          </div>
-        `).join("");
+          `;
+        }).join("");
       }
+
+      const subRoutineTxt = plannedExCount > 0
+        ? `Rutina del día: ${plannedExDone}/${plannedExCount} realizada${plannedExDone === 1 ? "" : "s"} • Tildá al terminar`
+        : "Gasto calórico activo con IA";
 
       exCard.innerHTML = `
         <div class="meal-card-head">
           <div>
             <strong style="font-size:0.96rem;">🏃 Entrenamiento / Ejercicio</strong>
-            <span style="display:block;font-size:0.74rem;color:var(--text-muted);">Gasto calórico activo con IA</span>
+            <span style="display:block;font-size:0.74rem;color:var(--text-muted);">${subRoutineTxt}</span>
           </div>
           <div style="text-align:right;">
             <strong style="color:var(--accent);font-size:0.95rem;">${totalExKcal} kcal</strong>
-            <span style="display:block;font-size:0.73rem;color:var(--text-muted);">${totalExMin} min totales</span>
+            <span style="display:block;font-size:0.73rem;color:var(--text-muted);">${totalExMin} min hechos</span>
           </div>
         </div>
         <div class="meal-items">${exItemsHtml}</div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
           <button type="button" class="btn btn-sm" id="btnCardOpenAddExercise" style="flex:1;">
-            + Agregar ejercicio con IA
+            + Agregar ejercicio IA
+          </button>
+          <button type="button" class="btn btn-sm" id="btnCardOpenExRoutine" title="Importar rutina semanal o mensual de ejercicios desde Excel">
+            📋 Rutina Excel
           </button>
           <button type="button" class="btn btn-sm btn-purple" id="btnCardSyncSamsungHealth" title="Sincronizar pasos y ejercicios (Samsung Health, Google Fit, Mi Fitness, Apple Salud o Podómetro)">
-            👟 Sincronizar Pasos
+            👟 Pasos
           </button>
         </div>
       `;
@@ -10497,10 +10618,21 @@
       exCard.querySelector("#btnCardOpenAddExercise").addEventListener("click", () => {
         openExerciseModal();
       });
+      exCard.querySelector("#btnCardOpenExRoutine").addEventListener("click", () => {
+        if (typeof window.openExerciseRoutineModal === "function") {
+          window.openExerciseRoutineModal();
+        }
+      });
       exCard.querySelector("#btnCardSyncSamsungHealth").addEventListener("click", () => {
         if (typeof window.syncSamsungHealthSteps === "function") {
           window.syncSamsungHealthSteps();
         }
+      });
+
+      grid.querySelectorAll("[data-toggle-ex-check]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          toggleExerciseDoneCheck(btn.getAttribute("data-toggle-ex-check"));
+        });
       });
 
       grid.querySelectorAll("[data-edit-ex-id]").forEach(btn => {
@@ -10516,6 +10648,26 @@
       });
 
       renderModalExercisesList();
+    }
+
+    function toggleExerciseDoneCheck(exId) {
+      const day = ensureDayRecord(selectedDate);
+      const ex = (day.exercises || []).find(x => x.id === exId);
+      if (!ex) return;
+      const nowDone = !isExerciseDone(ex);
+      ex.checked = nowDone;
+      ex.updatedAt = Date.now();
+      if (nowDone && !ex.time) {
+        const now = new Date();
+        ex.time = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
+      }
+      recalcDayExerciseKcal(day);
+      try { if (navigator.vibrate) navigator.vibrate(18); } catch (_) {}
+      saveToServer();
+      renderAll();
+      if (nowDone) {
+        setRaccoonSpeech(`"🏋️ ¡Crack! Tildaste *${ex.name}* como realizado (-${ex.kcal} kcal de gasto activo sumadas hoy) 🐱🔥."`);
+      }
     }
 
     function editExerciseById(exId) {
@@ -10552,7 +10704,7 @@
         if (Array.isArray(appData.deletedItemIds)) {
           appData.deletedItemIds = appData.deletedItemIds.filter(id => id !== ex.id);
         }
-        day.exerciseKcal = day.exercises.reduce((acc, x) => acc + (Number(x.kcal) || 0), 0);
+        recalcDayExerciseKcal(day);
         saveToServer();
         renderAll();
         setRaccoonSpeech(`"👟 ¡Pasos corregidos a ${newSteps.toLocaleString("es-AR")} pasos (-${calcKcal} kcal en ~${estMinutes} min) 🐱✅! Si volvés a sincronizar hoy, Michu respeta tu corrección."`);
@@ -10563,7 +10715,7 @@
         if (newKcal <= 0) return;
         ex.kcal = newKcal;
         ex.updatedAt = Date.now();
-        day.exerciseKcal = day.exercises.reduce((acc, x) => acc + (Number(x.kcal) || 0), 0);
+        recalcDayExerciseKcal(day);
         saveToServer();
         renderAll();
       }
@@ -10572,7 +10724,7 @@
     function deleteExerciseById(exId) {
       const day = ensureDayRecord(selectedDate);
       day.exercises = (day.exercises || []).filter(x => x.id !== exId);
-      day.exerciseKcal = day.exercises.reduce((acc, x) => acc + (Number(x.kcal) || 0), 0);
+      recalcDayExerciseKcal(day);
       appData.deletedItemIds = Array.from(new Set([...(appData.deletedItemIds || []), exId])).slice(-500);
       // Conservamos day.manualStepsOverride y day.manualStepsBaseHc para que si el usuario borra y vuelve a sincronizar hoy, no vuelva el duplicado de A56
       saveToServer();
@@ -14892,7 +15044,7 @@
       };
 
       day.exercises.push(newEx);
-      day.exerciseKcal = day.exercises.reduce((acc, x) => acc + (Number(x.kcal) || 0), 0);
+      recalcDayExerciseKcal(day);
 
       saveToServer();
       renderAll();
@@ -21819,7 +21971,7 @@ Respondé en español rioplatense ("vos"), en 2 a 3 oraciones cortas y contunden
         }
 
         if (updatedAnything) {
-          day.exerciseKcal = day.exercises.reduce((acc, x) => acc + (Number(x.kcal) || 0), 0);
+          recalcDayExerciseKcal(day);
           saveToServer();
           renderAll();
           setRaccoonSpeech(`"⌚ ¡Sincronizado! Sumaste ${steps.toLocaleString("es-AR")} pasos y un total de -${day.exerciseKcal} kcal activas hoy 🐱🔥."`);
@@ -26104,7 +26256,7 @@ Respondé en español rioplatense ("vos"), en 2 a 3 oraciones cortas y contunden
             kcal: exKcal,
             updatedAt: Date.now()
           });
-          dayRec.exerciseKcal = dayRec.exercises.reduce((a, x) => a + (Number(x.kcal) || 0), 0);
+          recalcDayExerciseKcal(dayRec);
           saveToServer();
           renderAll();
           if (typeof window.fireCartoonConfetti === "function") window.fireCartoonConfetti("normal");
@@ -29069,6 +29221,396 @@ Respondé en español rioplatense ("vos"), en 2 a 3 oraciones cortas y contunden
         });
         obs.observe(document.body, { childList: true, subtree: true });
       } catch (_) {}
+    })();
+
+    // =========================================================================
+    // IMPORTADOR DE RUTINA DE EJERCICIOS DESDE EXCEL (SEMANAL + FECHAS + CHECKLIST)
+    // =========================================================================
+    (function setupExerciseRoutineExcel() {
+      let pendingRoutineByDate = null;
+
+      function normHdr(str) {
+        return String(str || "")
+          .toLowerCase()
+          .normalize("NFD")
+          .replace(/[\u0300-\u036f]/g, "")
+          .replace(/[^a-z0-9]/g, "");
+      }
+
+      function detectWeekdayIndex(rawVal) {
+        const s = String(rawVal || "")
+          .toLowerCase()
+          .normalize("NFD")
+          .replace(/[\u0300-\u036f]/g, "")
+          .trim();
+        if (!s) return -1;
+        if (/^(dom|domingo|sun|sunday)\b/.test(s)) return 0;
+        if (/^(lun|lunes|mon|monday)\b/.test(s)) return 1;
+        if (/^(mar|martes|tue|tuesday)\b/.test(s)) return 2;
+        if (/^(mie|miercoles|wed|wednesday)\b/.test(s)) return 3;
+        if (/^(jue|jueves|thu|thursday)\b/.test(s)) return 4;
+        if (/^(vie|viernes|fri|friday)\b/.test(s)) return 5;
+        if (/^(sab|sabado|sat|saturday)\b/.test(s)) return 6;
+        return -1;
+      }
+
+      function resolveRoutineRowDates(rawVal, fallbackYm) {
+        if (rawVal === undefined || rawVal === null || rawVal === "") return [];
+        const ym = fallbackYm || todayStr().slice(0, 7);
+        const [defY, defM] = ym.split("-").map(Number);
+        const daysInMonth = new Date(defY, defM, 0).getDate();
+
+        // 1) Día de semana (Lunes..Domingo) -> expandir a todas las fechas de ese día en el mes
+        const wd = detectWeekdayIndex(rawVal);
+        if (wd >= 0) {
+          const out = [];
+          for (let d = 1; d <= daysInMonth; d++) {
+            const dt = new Date(defY, defM - 1, d);
+            if (dt.getDay() === wd) {
+              out.push(`${defY}-${String(defM).padStart(2, "0")}-${String(d).padStart(2, "0")}`);
+            }
+          }
+          return out;
+        }
+
+        // 2) Número de día (1..31) o serial Excel
+        if (typeof rawVal === "number" || /^\d+$/.test(String(rawVal).trim())) {
+          const num = Number(String(rawVal).trim());
+          if (num >= 1 && num <= 31) {
+            if (num > daysInMonth) return [];
+            return [`${defY}-${String(defM).padStart(2, "0")}-${String(num).padStart(2, "0")}`];
+          }
+          if (num > 38000 && num < 65000) {
+            const utcDays = Math.floor(num - 25569);
+            const dt = new Date(utcDays * 86400 * 1000);
+            return [`${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, "0")}-${String(dt.getUTCDate()).padStart(2, "0")}`];
+          }
+        }
+
+        // 3) Fecha texto YYYY-MM-DD o DD/MM/YYYY o DD/MM
+        const s = String(rawVal).trim();
+        let m = s.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})$/);
+        if (m) return [`${m[1]}-${m[2].padStart(2, "0")}-${m[3].padStart(2, "0")}`];
+        m = s.match(/^(\d{1,2})[-/](\d{1,2})(?:[-/](\d{2,4}))?$/);
+        if (m) {
+          const dNum = Number(m[1]);
+          const moNum = Number(m[2]);
+          let yrNum = m[3] ? Number(m[3]) : defY;
+          if (yrNum < 100) yrNum += 2000;
+          if (dNum >= 1 && dNum <= 31 && moNum >= 1 && moNum <= 12) {
+            return [`${yrNum}-${String(moNum).padStart(2, "0")}-${String(dNum).padStart(2, "0")}`];
+          }
+        }
+        return [];
+      }
+
+      window.openExerciseRoutineModal = function () {
+        pendingRoutineByDate = null;
+        const mInp = document.getElementById("exRoutineMonthInput");
+        if (mInp) mInp.value = (selectedDate || todayStr()).slice(0, 7);
+        const fInp = document.getElementById("exRoutineFileInput");
+        if (fInp) fInp.value = "";
+        const prev = document.getElementById("exRoutinePreviewBox");
+        if (prev) {
+          prev.style.display = "none";
+          prev.innerHTML = "";
+        }
+        const btnApply = document.getElementById("btnConfirmApplyExRoutine");
+        if (btnApply) btnApply.disabled = true;
+        openModal("modalExerciseRoutine");
+      };
+
+      window.downloadExerciseRoutineTemplate = function () {
+        const refYm = document.getElementById("exRoutineMonthInput")?.value || todayStr().slice(0, 7);
+        const [yrStr, moStr] = refYm.split("-");
+        const year = Number(yrStr) || new Date().getFullYear();
+        const month = Number(moStr) || (new Date().getMonth() + 1);
+        const mm = String(month).padStart(2, "0");
+
+        const weeklyRows = [
+          {
+            Dia_Semana: "Lunes",
+            Actividad: "Pecho y Tríceps (Gimnasio)",
+            Detalle_Ejercicios: "Press banca 4x10 • Press inclinado mancuernas 3x12 • Fondos 3x10 • Polea tríceps 3x12",
+            Minutos: 60,
+            Kcal_Opcional: "",
+            Notas: "Descanso 90s entre series"
+          },
+          {
+            Dia_Semana: "Martes",
+            Actividad: "Caminata rápida / Cardio Zona 2",
+            Detalle_Ejercicios: "Cinta inclinada o caminata enérgica al aire libre",
+            Minutos: 40,
+            Kcal_Opcional: "",
+            Notas: "Mantener ritmo sostenido"
+          },
+          {
+            Dia_Semana: "Miércoles",
+            Actividad: "Piernas y Glúteos (Gimnasio)",
+            Detalle_Ejercicios: "Sentadilla 4x8 • Prensa 4x12 • Peso muerto rumano 3x10 • Gemelos 3x15",
+            Minutos: 65,
+            Kcal_Opcional: "",
+            Notas: "10 min movilidad previa"
+          },
+          {
+            Dia_Semana: "Jueves",
+            Actividad: "Core y Movilidad (Descanso activo)",
+            Detalle_Ejercicios: "Plancha 3x45s • Dead bug 3x12 • Movilidad cadera y espalda",
+            Minutos: 25,
+            Kcal_Opcional: "",
+            Notas: "Intensidad suave"
+          },
+          {
+            Dia_Semana: "Viernes",
+            Actividad: "Espalda y Bíceps (Gimnasio)",
+            Detalle_Ejercicios: "Dominadas/Jalón al pecho 4x10 • Remo con barra 4x10 • Face pull 3x15 • Curl bíceps 3x12",
+            Minutos: 60,
+            Kcal_Opcional: "",
+            Notas: "Controlar la bajada"
+          },
+          {
+            Dia_Semana: "Sábado",
+            Actividad: "Fútbol / Pádel o Bici recreativa",
+            Detalle_Ejercicios: "Partido o salida de bici al aire libre",
+            Minutos: 60,
+            Kcal_Opcional: "",
+            Notas: "Opcional según energía"
+          },
+          {
+            Dia_Semana: "Domingo",
+            Actividad: "Descanso",
+            Detalle_Ejercicios: "Recuperación muscular",
+            Minutos: 0,
+            Kcal_Opcional: "",
+            Notas: "El sistema omite automáticamente días de Descanso"
+          }
+        ];
+
+        const datedRows = [
+          {
+            Fecha: `01/${mm}/${year}`,
+            Actividad: "Full Body Gimnasio",
+            Detalle_Ejercicios: "Sentadilla 3x10 • Press banca 3x10 • Remo 3x10 • Plancha 3x40s",
+            Minutos: 55,
+            Kcal_Opcional: "",
+            Notas: "Ejemplo carga por fecha puntual"
+          },
+          {
+            Fecha: `03/${mm}/${year}`,
+            Actividad: "Running suave 5 km",
+            Detalle_Ejercicios: "Trote continuo ritmo conversacional",
+            Minutos: 35,
+            Kcal_Opcional: "",
+            Notas: "Estirar 5 min al terminar"
+          }
+        ];
+
+        if (window.XLSX && window.XLSX.utils) {
+          const wb = window.XLSX.utils.book_new();
+          const wsW = window.XLSX.utils.json_to_sheet(weeklyRows);
+          wsW["!cols"] = [{ wch: 13 }, { wch: 34 }, { wch: 62 }, { wch: 10 }, { wch: 14 }, { wch: 32 }];
+          window.XLSX.utils.book_append_sheet(wb, wsW, "Rutina_Semanal");
+
+          const wsD = window.XLSX.utils.json_to_sheet(datedRows);
+          wsD["!cols"] = [{ wch: 13 }, { wch: 32 }, { wch: 58 }, { wch: 10 }, { wch: 14 }, { wch: 32 }];
+          window.XLSX.utils.book_append_sheet(wb, wsD, "Calendario_Fechas");
+
+          window.XLSX.writeFile(wb, `Plantilla_Rutina_Ejercicios_MichuFit_${refYm}.xlsx`);
+          return;
+        }
+
+        const header = "Dia_Semana;Actividad;Detalle_Ejercicios;Minutos;Kcal_Opcional;Notas";
+        const csvLines = weeklyRows.map(r =>
+          [r.Dia_Semana, r.Actividad, r.Detalle_Ejercicios, r.Minutos, r.Kcal_Opcional, r.Notas]
+            .map(v => `"${String(v ?? "").replace(/"/g, '""')}"`).join(";")
+        );
+        const blob = new Blob(["\uFEFF" + [header, ...csvLines].join("\r\n")], { type: "text/csv;charset=utf-8;" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `Plantilla_Rutina_Ejercicios_MichuFit_${refYm}.csv`;
+        a.click();
+        URL.revokeObjectURL(url);
+      };
+
+      function parseRoutineSheetToMap(rows, fallbackYm, weightKg) {
+        const byDate = {};
+        if (!Array.isArray(rows) || rows.length === 0) return byDate;
+
+        for (let rIdx = 0; rIdx < rows.length; rIdx++) {
+          const row = rows[rIdx];
+          if (!row || typeof row !== "object") continue;
+
+          let dateVal = "";
+          let activity = "";
+          let details = "";
+          let minutesRaw = "";
+          let kcalRaw = "";
+          let notes = "";
+
+          for (const [k, v] of Object.entries(row)) {
+            const hk = normHdr(k);
+            if (!hk) continue;
+            if (!dateVal && /^(fecha|dia|diasemana|day|date|weekday)$/.test(hk)) dateVal = v;
+            else if (!activity && /^(actividad|rutina|entrenamiento|ejercicio|titulo|sesion|activity|workout)$/.test(hk)) activity = String(v ?? "").trim();
+            else if (!details && /^(detalleejercicios|detalle|ejercicios|series|descripcion|bloques|details)$/.test(hk)) details = String(v ?? "").trim();
+            else if (!minutesRaw && /^(minutos|duracion|tiempo|min|mins|duration)$/.test(hk)) minutesRaw = String(v ?? "").trim();
+            else if (!kcalRaw && /^(kcal|kcalopcional|calorias|gasto|cal)$/.test(hk)) kcalRaw = String(v ?? "").trim();
+            else if (!notes && /^(notas|nota|observaciones|obs|notes)$/.test(hk)) notes = String(v ?? "").trim();
+          }
+
+          if (!activity) continue;
+          if (/^(descanso|libre|off|rest|ninguno|sin entrenamiento|-)$/i.test(activity.trim())) continue;
+
+          const dates = resolveRoutineRowDates(dateVal, fallbackYm);
+          if (dates.length === 0) continue;
+
+          const parsedMin = Number(String(minutesRaw || "").replace(",", ".").replace(/[^\d.]/g, "")) || 0;
+          const parsedKcal = Number(String(kcalRaw || "").replace(",", ".").replace(/[^\d.]/g, "")) || 0;
+          const estQuery = parsedMin > 0 ? `${activity} ${parsedMin} min` : `${activity} ${details}`;
+          const est = typeof estimateExerciseOffline === "function"
+            ? estimateExerciseOffline(estQuery, weightKg)
+            : { emoji: "🏋️", total: { kcal: 220, minutes: parsedMin || 45 } };
+
+          const finalMins = parsedMin > 0 ? Math.round(parsedMin) : (est?.total?.minutes || 45);
+          if (finalMins <= 0 && parsedKcal <= 0) continue;
+          const finalKcal = parsedKcal > 0 ? Math.round(parsedKcal) : Math.max(15, Math.round(est?.total?.kcal || 180));
+          const emoji = est?.emoji || "🏋️";
+
+          for (const dk of dates) {
+            if (!byDate[dk]) byDate[dk] = [];
+            byDate[dk].push({
+              id: `ex-plan-${dk}-${rIdx}-${Math.random().toString(36).slice(2, 6)}`,
+              name: activity.slice(0, 120),
+              details: details.slice(0, 260),
+              notes: notes.slice(0, 160),
+              minutes: finalMins,
+              kcal: finalKcal,
+              emoji,
+              planned: true,
+              checked: false,
+              source: "excel_routine",
+              updatedAt: Date.now()
+            });
+          }
+        }
+        return byDate;
+      }
+
+      document.getElementById("exRoutineFileInput")?.addEventListener("change", async (e) => {
+        const file = e.target.files?.[0];
+        const prev = document.getElementById("exRoutinePreviewBox");
+        const btnApply = document.getElementById("btnConfirmApplyExRoutine");
+        if (!file || !prev || !btnApply) return;
+
+        prev.style.display = "block";
+        prev.innerHTML = `<span style="color:var(--text-muted);">⏳ Leyendo archivo de rutina y calculando gasto calórico...</span>`;
+        btnApply.disabled = true;
+        pendingRoutineByDate = null;
+
+        try {
+          const fallbackYm = document.getElementById("exRoutineMonthInput")?.value || todayStr().slice(0, 7);
+          const weightKg = Number(appData?.profile?.weight) || 78;
+          let rows = [];
+
+          if (window.XLSX) {
+            const buf = await file.arrayBuffer();
+            const wb = window.XLSX.read(buf, { type: "array" });
+            // Priorizar la primera hoja con datos válidos (ej: Rutina_Semanal o Calendario_Fechas)
+            for (const sheetName of wb.SheetNames) {
+              const sheetRows = window.XLSX.utils.sheet_to_json(wb.Sheets[sheetName], { defval: "" });
+              const candidate = parseRoutineSheetToMap(sheetRows, fallbackYm, weightKg);
+              if (Object.keys(candidate).length > 0) {
+                rows = sheetRows;
+                pendingRoutineByDate = candidate;
+                break;
+              }
+            }
+          } else {
+            const txt = await file.text();
+            const lines = txt.split(/\r?\n/).filter(l => l.trim());
+            const sep = (lines[0] || "").includes(";") ? ";" : ",";
+            const hdrs = (lines[0] || "").split(sep).map(h => h.replace(/^"|"$/g, "").trim());
+            const parsedCsv = lines.slice(1).map(ln => {
+              const cols = ln.split(sep).map(c => c.replace(/^"|"$/g, "").trim());
+              const obj = {};
+              hdrs.forEach((h, i) => { obj[h] = cols[i] || ""; });
+              return obj;
+            });
+            pendingRoutineByDate = parseRoutineSheetToMap(parsedCsv, fallbackYm, weightKg);
+          }
+
+          const dateKeys = Object.keys(pendingRoutineByDate || {}).sort();
+          if (dateKeys.length === 0) {
+            prev.innerHTML = `<span style="color:var(--danger);font-weight:700;">⚠️ No encontré sesiones válidas. Revisá que la tabla tenga columnas <code>Dia_Semana</code> (o <code>Fecha</code>) y <code>Actividad</code> (podés bajar la plantilla de ejemplo arriba).</span>`;
+            return;
+          }
+
+          const totalSessions = dateKeys.reduce((acc, k) => acc + pendingRoutineByDate[k].length, 0);
+          const sampleHtml = dateKeys.slice(0, 8).map(dk => {
+            const listTxt = pendingRoutineByDate[dk]
+              .map(x => `${x.emoji} <strong>${x.name}</strong> (${x.minutes}m • ~${x.kcal} kcal)`)
+              .join("<br/>");
+            return `<div style="padding:4px 0;border-bottom:1px dashed var(--border);"><span style="color:var(--accent);font-weight:800;">${dk}</span>: ${listTxt}</div>`;
+          }).join("");
+
+          prev.innerHTML = `
+            <div style="font-weight:800;color:var(--accent);margin-bottom:6px;">
+              ✅ Listo para cargar: ${totalSessions} sesiones en ${dateKeys.length} días (${fallbackYm})
+            </div>
+            ${sampleHtml}
+            ${dateKeys.length > 8 ? `<div style="font-size:0.72rem;color:var(--text-muted);margin-top:4px;">...y ${dateKeys.length - 8} días más del mes.</div>` : ""}
+          `;
+          btnApply.disabled = false;
+        } catch (err) {
+          prev.innerHTML = `<span style="color:var(--danger);font-weight:700;">⚠️ Error al leer el archivo: ${err?.message || "formato no reconocido"}.</span>`;
+        }
+      });
+
+      document.getElementById("btnConfirmApplyExRoutine")?.addEventListener("click", () => {
+        if (!pendingRoutineByDate || Object.keys(pendingRoutineByDate).length === 0) return;
+        const mode = document.getElementById("exRoutineMergeMode")?.value || "replace_pending";
+        let addedCount = 0;
+        let daysAffected = 0;
+
+        for (const [dk, newExList] of Object.entries(pendingRoutineByDate)) {
+          const day = ensureDayRecord(dk);
+          day.exercises = Array.isArray(day.exercises) ? day.exercises : [];
+          if (mode === "overwrite_all") {
+            day.exercises = [...newExList];
+          } else if (mode === "replace_pending") {
+            const kept = day.exercises.filter(x => !x.planned || x.checked);
+            day.exercises = [...kept, ...newExList];
+          } else {
+            day.exercises = [...day.exercises, ...newExList];
+          }
+          recalcDayExerciseKcal(day);
+          addedCount += newExList.length;
+          daysAffected++;
+        }
+
+        saveToServer();
+        renderAll();
+        closeModal("modalExerciseRoutine");
+        setRaccoonSpeech(`"🏋️ ¡Rutina cargada! Sumé ${addedCount} entrenamientos planificados en ${daysAffected} días del calendario. Tildá cada casillero al terminar para sumar el gasto activo 🐱✅."`);
+      });
+
+      document.getElementById("btnClearPendingExRoutineMonth")?.addEventListener("click", () => {
+        const refYm = document.getElementById("exRoutineMonthInput")?.value || todayStr().slice(0, 7);
+        if (!confirm(`¿Borrar únicamente las rutinas planificadas SIN tildar de ${refYm}? (Se conservan todos tus entrenos ya realizados y pasos).`)) return;
+        let removed = 0;
+        for (const [dk, day] of Object.entries(appData.days || {})) {
+          if (!dk.startsWith(refYm) || !day || !Array.isArray(day.exercises)) continue;
+          const before = day.exercises.length;
+          day.exercises = day.exercises.filter(x => !x.planned || x.checked);
+          removed += (before - day.exercises.length);
+          recalcDayExerciseKcal(day);
+        }
+        saveToServer();
+        renderAll();
+        closeModal("modalExerciseRoutine");
+        setRaccoonSpeech(`"🧹 ¡Listo! Limpié ${removed} sesiones planificadas pendientes de ${refYm} conservando todo lo que ya entrenaste 🐱."`);
+      });
     })();
 
     // Inicializar aplicación
