@@ -3275,7 +3275,7 @@
             </div>
           </div>
 
-          <!-- Micros Progress (8 micronutrientes clave) -->
+          <!-- Micros Progress (9 micronutrientes clave) -->
           <div class="macro-list" id="microListPanel" style="display:none;"></div>
         </div>
 
@@ -11528,7 +11528,7 @@
         },
         micros: {
           type: "object",
-          description: "Micronutrientes totales estimados del plato completo (SARA/USDA): fibra (g), sodio (mg), azúcares (g), magnesio (mg), potasio (mg), calcio (mg), hierro (mg), vitD (UI).",
+          description: "Micronutrientes totales estimados del plato completo (SARA/USDA): fibra (g), sodio (mg), azúcares (g), magnesio (mg), potasio (mg), calcio (mg), hierro (mg), vitC (mg), vitD (UI).",
           properties: {
             fiber: { type: "number" },
             sodium: { type: "number" },
@@ -11537,6 +11537,7 @@
             potassium: { type: "number" },
             calcium: { type: "number" },
             iron: { type: "number" },
+            vitC: { type: "number" },
             vitD: { type: "number" }
           }
         },
@@ -11653,7 +11654,7 @@
       const extraCtx = (desc || "").trim();
       const visionPrompt = `Sos Michu, gato nutricionista clínico y deportivo en Argentina. Analizá con precisión la imagen (plato de comida, bebida o tabla de información nutricional).` +
         (extraCtx ? `\nContexto adicional indicado por el usuario: "${extraCtx}". Respetá las cantidades o aclaraciones que indicó.` : "") +
-        `\nIdentificá cada ingrediente o componente visible, estimá su peso en gramos reales consumibles (ej. cocido/escurrido) y calculá calorías (kcal), proteínas (p), carbohidratos (c), grasas (f) y los 8 micronutrientes totales del plato en "micros" (fiber en g, sodium en mg, sugar en g, magnesium en mg, potassium en mg, calcium en mg, iron en mg, vitD en UI) con rigor nutricional (tablas SARA Argentina / USDA). Si es una etiqueta nutricional, leé los valores exactos por porción. Usá español rioplatense ("vos").`;
+        `\nIdentificá cada ingrediente o componente visible, estimá su peso en gramos reales consumibles (ej. cocido/escurrido) y calculá calorías (kcal), proteínas (p), carbohidratos (c), grasas (f) y los 9 micronutrientes totales del plato en "micros" (fiber en g, sodium en mg, sugar en g, magnesium en mg, potassium en mg, calcium en mg, iron en mg, vitC en mg, vitD en UI) con rigor nutricional (tablas SARA Argentina / USDA). Si es una etiqueta nutricional, leé los valores exactos por porción. Usá español rioplatense ("vos").`;
 
       await ensureCloudVisionConfigLoaded();
       let rawVision = null;
@@ -11730,6 +11731,7 @@
           potassium: Math.max(0, Math.round(Number(pObj.micros.potassium) || 0)),
           calcium: Math.max(0, Math.round(Number(pObj.micros.calcium) || 0)),
           iron: Math.max(0, Math.round((Number(pObj.micros.iron) || 0) * 10) / 10),
+          vitC: Math.max(0, Math.round(Number(pObj.micros.vitC) || 0)),
           vitD: Math.max(0, Math.round(Number(pObj.micros.vitD) || 0))
         } : null;
         return {
@@ -14223,6 +14225,7 @@
           potassium: Math.round((Number(res.micros.potassium) || 0) * scale),
           calcium: Math.round((Number(res.micros.calcium) || 0) * scale),
           iron: Math.round((Number(res.micros.iron) || 0) * scale * 10) / 10,
+          vitC: Math.round((Number(res.micros.vitC) || 0) * scale),
           vitD: Math.round((Number(res.micros.vitD) || 0) * scale)
         } : undefined;
         addFoodItemToDay(selectedDate, {
@@ -28667,14 +28670,14 @@ Respondé en español rioplatense ("vos"), en 2 a 3 oraciones cortas y contunden
     })();
 
     // =========================================================================
-    // MOTOR DE MICRONUTRIENTES (8 MICROS CLAVE: FIBRA, SODIO, AZÚCARES,
-    // MAGNESIO, POTASIO, CALCIO, HIERRO Y VITAMINA D COMIDA + SOL)
+    // MOTOR DE MICRONUTRIENTES (9 MICROS CLAVE: FIBRA, SODIO, AZÚCARES,
+    // MAGNESIO, POTASIO, CALCIO, HIERRO, VITAMINA C Y VITAMINA D COMIDA + SOL)
     // =========================================================================
     (function setupMicronutrientsUI() {
       let activeMacroMicroTab = "macros";
 
       function estimateMealMicros(meal) {
-        if (!meal) return { fiber: 0, sodium: 0, sugar: 0, magnesium: 0, potassium: 0, calcium: 0, iron: 0, vitD: 0 };
+        if (!meal) return { fiber: 0, sodium: 0, sugar: 0, magnesium: 0, potassium: 0, calcium: 0, iron: 0, vitC: 0, vitD: 0 };
         if (meal.micros && typeof meal.micros === "object") {
           return {
             fiber: Math.max(0, Number(meal.micros.fiber) || 0),
@@ -28684,6 +28687,7 @@ Respondé en español rioplatense ("vos"), en 2 a 3 oraciones cortas y contunden
             potassium: Math.max(0, Number(meal.micros.potassium) || 0),
             calcium: Math.max(0, Number(meal.micros.calcium) || 0),
             iron: Math.max(0, Number(meal.micros.iron) || 0),
+            vitC: Math.max(0, Number(meal.micros.vitC) || 0),
             vitD: Math.max(0, Number(meal.micros.vitD) || (typeof estimateMealDietaryVitDUi === "function" ? estimateMealDietaryVitDUi(meal) : 0))
           };
         }
@@ -28703,6 +28707,7 @@ Respondé en español rioplatense ("vos"), en 2 a 3 oraciones cortas y contunden
         let potassium = kcal * 1.15;
         let calcium = kcal * 0.22;
         let iron = p * 0.06;
+        let vitC = 0;
         const vitD = typeof estimateMealDietaryVitDUi === "function" ? estimateMealDietaryVitDUi(meal) : 0;
 
         // Ajustes específicos por ingredientes argentinos reales
@@ -28710,19 +28715,25 @@ Respondé en español rioplatense ("vos"), en 2 a 3 oraciones cortas y contunden
           fiber += 4.5 * scale; magnesium += 58 * scale; potassium += 180 * scale; iron += 1.6 * scale; sugar *= 0.45;
         }
         if (/lenteja|garbanzo|poroto|legumbre|arveja|hummus/.test(n)) {
-          fiber += 6.5 * scale; magnesium += 52 * scale; potassium += 340 * scale; iron += 2.8 * scale; sugar *= 0.4;
+          fiber += 6.5 * scale; magnesium += 52 * scale; potassium += 340 * scale; iron += 2.8 * scale; sugar *= 0.4; vitC += 4 * scale;
+        }
+        if (/morr[oó]n|pimiento|br[oó]coli|coliflor|repollo/.test(n)) {
+          vitC += 48 * scale;
+        }
+        if (/kiwi|naranja|mandarina|pomelo|lim[oó]n|frutilla|c[ií]trico|jugo de naranja/.test(n)) {
+          vitC += 55 * scale;
         }
         if (/espinaca|acelga|br[oó]coli|coliflor|r[uú]cula|ensalada|lechuga|tomate|zucchini|zapallito|morr[oó]n|verdura|vegetal|calabaza|zanahoria/.test(n)) {
-          fiber += 3.6 * scale; magnesium += 44 * scale; potassium += 380 * scale; calcium += 55 * scale; iron += 1.1 * scale;
+          fiber += 3.6 * scale; magnesium += 44 * scale; potassium += 380 * scale; calcium += 55 * scale; iron += 1.1 * scale; vitC += 18 * scale;
         }
         if (/palta|aguacate/.test(n)) {
-          fiber += 5.0 * scale; magnesium += 32 * scale; potassium += 460 * scale; sugar *= 0.3;
+          fiber += 5.0 * scale; magnesium += 32 * scale; potassium += 460 * scale; sugar *= 0.3; vitC += 8 * scale;
         }
         if (/banana|pl[aá]tano/.test(n)) {
-          fiber += 2.8 * scale; magnesium += 32 * scale; potassium += 410 * scale; sugar += 11 * scale;
+          fiber += 2.8 * scale; magnesium += 32 * scale; potassium += 410 * scale; sugar += 11 * scale; vitC += 9 * scale;
         }
         if (/manzana|naranja|mandarina|pera|frutilla|ar[aá]ndano|kiwi|anan[aá]|fruta|durazno|ciruela/.test(n)) {
-          fiber += 3.0 * scale; potassium += 210 * scale; sugar += 10 * scale;
+          fiber += 3.0 * scale; potassium += 210 * scale; sugar += 10 * scale; vitC += 14 * scale;
         }
         if (/nuez|nueces|almendra|man[ií]|casta[ñn]a|pistacho|frutos secos/.test(n)) {
           fiber += 2.6 * scale; magnesium += 72 * scale; potassium += 200 * scale; calcium += 55 * scale; iron += 1.1 * scale; sugar *= 0.3;
@@ -28731,7 +28742,7 @@ Respondé en español rioplatense ("vos"), en 2 a 3 oraciones cortas y contunden
           fiber += 2.5 * scale; magnesium += 64 * scale; iron += 2.0 * scale;
         }
         if (/papa|batata|boniato/.test(n)) {
-          fiber += 2.5 * scale; potassium += 480 * scale; magnesium += 34 * scale;
+          fiber += 2.5 * scale; potassium += 480 * scale; magnesium += 34 * scale; vitC += 14 * scale;
         }
         if (/leche|yogur|griego|ricota|queso|l[aá]cteo/.test(n)) {
           calcium += 265 * scale; potassium += 220 * scale; magnesium += 22 * scale;
@@ -28769,6 +28780,7 @@ Respondé en español rioplatense ("vos"), en 2 a 3 oraciones cortas y contunden
           potassium: Math.round(potassium),
           calcium: Math.round(calcium),
           iron: Math.round(iron * 10) / 10,
+          vitC: Math.round(vitC),
           vitD: Math.round(vitD)
         };
       }
@@ -28783,7 +28795,7 @@ Respondé en español rioplatense ("vos"), en 2 a 3 oraciones cortas y contunden
         const day = ensureDayRecord(selectedDate);
         const eaten = (day.meals || []).filter(m => isMealConsumed(m));
 
-        const sum = { fiber: 0, sodium: 0, sugar: 0, magnesium: 0, potassium: 0, calcium: 0, iron: 0, vitDFood: 0 };
+        const sum = { fiber: 0, sodium: 0, sugar: 0, magnesium: 0, potassium: 0, calcium: 0, iron: 0, vitC: 0, vitDFood: 0 };
         eaten.forEach(m => {
           const est = estimateMealMicros(m);
           sum.fiber += est.fiber;
@@ -28793,6 +28805,7 @@ Respondé en español rioplatense ("vos"), en 2 a 3 oraciones cortas y contunden
           sum.potassium += est.potassium;
           sum.calcium += est.calcium;
           sum.iron += est.iron;
+          sum.vitC += est.vitC;
           sum.vitDFood += est.vitD;
         });
         const sunUi = (day.vitD && day.vitD.done) ? (Number(day.vitD.uiEst) || 1000) : 0;
@@ -28802,8 +28815,8 @@ Respondé en español rioplatense ("vos"), en 2 a 3 oraciones cortas y contunden
         if (conds.includes("diabetes")) { prioritySet.add("fiber"); prioritySet.add("sugar"); prioritySet.add("magnesium"); }
         if (conds.includes("hypertension")) { prioritySet.add("sodium"); prioritySet.add("potassium"); }
         if (conds.includes("cholesterol")) { prioritySet.add("fiber"); }
-        if (conds.includes("lactose") || diet === "vegan") { prioritySet.add("calcium"); prioritySet.add("iron"); }
-        if (diet === "vegetarian" || isFemale) { prioritySet.add("iron"); }
+        if (conds.includes("lactose") || diet === "vegan") { prioritySet.add("calcium"); prioritySet.add("iron"); prioritySet.add("vitC"); }
+        if (diet === "vegetarian" || isFemale) { prioritySet.add("iron"); prioritySet.add("vitC"); }
 
         const items = [
           {
@@ -28840,6 +28853,11 @@ Respondé en español rioplatense ("vos"), en 2 a 3 oraciones cortas y contunden
             key: "iron", icon: "🩸", name: "Hierro", sub: isFemale ? "energía (meta fem.)" : "energía y oxígeno",
             val: Math.round(sum.iron * 10) / 10, target: isFemale ? 18 : 8, unit: "mg",
             isLimit: false, grad: "linear-gradient(90deg, #f43f5e, #fb7185)"
+          },
+          {
+            key: "vitC", icon: "🍊", name: "Vitamina C", sub: "defensas y absorbe hierro",
+            val: Math.round(sum.vitC), target: isFemale ? 75 : 90, unit: "mg",
+            isLimit: false, grad: "linear-gradient(90deg, #f97316, #fb923c)"
           },
           {
             key: "vitD", icon: "☀️", name: "Vitamina D", sub: sunUi > 0 ? `comida + ${sunUi} UI sol` : "alimentos + sol",
@@ -28889,11 +28907,16 @@ Respondé en español rioplatense ("vos"), en 2 a 3 oraciones cortas y contunden
           `;
         }).join("");
 
-        const synergyTip = (totalVitD >= 400 && sum.magnesium < (isFemale ? 160 : 200))
-          ? `<div style="margin-top:4px;font-size:0.72rem;color:var(--text-muted);background:var(--bg-elev);border:1px solid var(--border);border-radius:10px;padding:7px 9px;">⚡ <strong>Sinergia Vit. D + Magnesio:</strong> hoy sumaste buena Vitamina D; agregá magnesio (palta, espinaca, nueces o avena) para activarla al 100%.</div>`
-          : "";
+        const synergyTips = [];
+        if (totalVitD >= 400 && sum.magnesium < (isFemale ? 160 : 200)) {
+          synergyTips.push(`<div style="margin-top:4px;font-size:0.72rem;color:var(--text-muted);background:var(--bg-elev);border:1px solid var(--border);border-radius:10px;padding:7px 9px;">⚡ <strong>Sinergia Vit. D + Magnesio:</strong> hoy sumaste buena Vitamina D; agregá magnesio (palta, espinaca, nueces o avena) para activarla al 100%.</div>`);
+        }
+        const vitCTarget = isFemale ? 75 : 90;
+        if (eaten.length > 0 && sum.iron >= 3 && sum.vitC < vitCTarget * 0.45) {
+          synergyTips.push(`<div style="margin-top:4px;font-size:0.72rem;color:var(--text-muted);background:var(--bg-elev);border:1px solid var(--border);border-radius:10px;padding:7px 9px;">🍊 <strong>Sinergia Hierro + Vit. C:</strong> sumá un cítrico (limón, naranja, kiwi) o morrón crudo para multiplicar x3 la absorción del hierro de hoy.</div>`);
+        }
 
-        panel.innerHTML = rowsHtml + synergyTip;
+        panel.innerHTML = rowsHtml + synergyTips.join("");
       }
 
       function setMacroMicroTab(tab) {
@@ -28934,6 +28957,118 @@ Respondé en español rioplatense ("vos"), en 2 a 3 oraciones cortas y contunden
         };
       }
       window.renderMicronutrientsPanel = renderMicronutrientsPanel;
+    })();
+
+    // =========================================================================
+    // SOPORTE GLOBAL DE COMA (,) Y PUNTO (.) DECIMAL EN TODOS LOS INPUTS
+    // =========================================================================
+    (function setupCommaDecimalInputs() {
+      function parseLocalNumber(raw) {
+        const s = String(raw ?? "").trim().replace(/,/g, ".");
+        const n = Number(s);
+        return Number.isFinite(n) ? n : NaN;
+      }
+      window.parseLocalNumber = parseLocalNumber;
+
+      function sanitizeNumericStr(raw, allowDecimal) {
+        let s = String(raw ?? "").replace(/,/g, ".");
+        if (!allowDecimal) {
+          return s.replace(/[^\d]/g, "");
+        }
+        s = s.replace(/[^\d.]/g, "");
+        const firstDot = s.indexOf(".");
+        if (firstDot >= 0) {
+          s = s.slice(0, firstDot + 1) + s.slice(firstDot + 1).replace(/\./g, "");
+        }
+        return s;
+      }
+
+      function validateRange(inp) {
+        const raw = String(inp.value || "").trim();
+        if (!raw) {
+          inp.setCustomValidity("");
+          return;
+        }
+        const n = parseLocalNumber(raw);
+        const minAttr = inp.getAttribute("data-num-min");
+        const maxAttr = inp.getAttribute("data-num-max");
+        if (!Number.isFinite(n)) {
+          inp.setCustomValidity("Ingresá un número válido");
+          return;
+        }
+        if (minAttr !== null && minAttr !== "" && n < Number(minAttr)) {
+          inp.setCustomValidity(`El valor mínimo permitido es ${minAttr}`);
+          return;
+        }
+        if (maxAttr !== null && maxAttr !== "" && n > Number(maxAttr)) {
+          inp.setCustomValidity(`El valor máximo permitido es ${maxAttr}`);
+          return;
+        }
+        inp.setCustomValidity("");
+      }
+
+      function upgradeNumericInput(inp) {
+        if (!inp || inp.dataset.commaDecimalBound === "1") return;
+        const step = String(inp.getAttribute("step") || "").toLowerCase();
+        const isDecimal = step === "any" || step.includes(".");
+        inp.dataset.commaDecimalBound = "1";
+        inp.dataset.allowDecimal = isDecimal ? "1" : "0";
+        const minAttr = inp.getAttribute("min");
+        const maxAttr = inp.getAttribute("max");
+        if (minAttr !== null) inp.setAttribute("data-num-min", minAttr);
+        if (maxAttr !== null) inp.setAttribute("data-num-max", maxAttr);
+
+        // Convertir todos los inputs decimales (y los numéricos) a text + inputmode
+        // para que Android/iOS/Windows acepten coma (,) y punto (.) sin bloquear el teclado
+        try { inp.type = "text"; } catch (_) {}
+        inp.setAttribute("inputmode", isDecimal ? "decimal" : "numeric");
+        inp.setAttribute("autocomplete", "off");
+        inp.setAttribute("spellcheck", "false");
+
+        inp.addEventListener("input", () => {
+          const prev = inp.value;
+          const pos = typeof inp.selectionStart === "number" ? inp.selectionStart : prev.length;
+          const clean = sanitizeNumericStr(prev, isDecimal);
+          if (clean !== prev) {
+            const delta = prev.length - clean.length;
+            inp.value = clean;
+            try {
+              const nextPos = Math.max(0, pos - delta);
+              inp.setSelectionRange(nextPos, nextPos);
+            } catch (_) {}
+          }
+          validateRange(inp);
+        });
+
+        inp.addEventListener("blur", () => {
+          let v = sanitizeNumericStr(inp.value, isDecimal);
+          if (isDecimal) {
+            if (v.startsWith(".")) v = "0" + v;
+            if (v.endsWith(".")) v = v.slice(0, -1);
+          }
+          if (v !== inp.value) inp.value = v;
+          validateRange(inp);
+        });
+      }
+
+      function scanNumericInputs(root) {
+        (root || document).querySelectorAll('input[type="number"]').forEach(upgradeNumericInput);
+      }
+
+      scanNumericInputs(document);
+      try {
+        const obs = new MutationObserver((muts) => {
+          for (const m of muts) {
+            m.addedNodes.forEach((node) => {
+              if (node && node.nodeType === 1) {
+                if (node.matches && node.matches('input[type="number"]')) upgradeNumericInput(node);
+                else if (node.querySelectorAll) scanNumericInputs(node);
+              }
+            });
+          }
+        });
+        obs.observe(document.body, { childList: true, subtree: true });
+      } catch (_) {}
     })();
 
     // Inicializar aplicación

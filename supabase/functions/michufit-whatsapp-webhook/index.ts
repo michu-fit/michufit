@@ -278,6 +278,7 @@ function normalizeMicros(raw: any) {
     potassium: Math.max(0, Math.round(Number(raw.potassium) || 0)),
     calcium: Math.max(0, Math.round(Number(raw.calcium) || 0)),
     iron: Math.max(0, Math.round((Number(raw.iron) || 0) * 10) / 10),
+    vitC: Math.max(0, Math.round(Number(raw.vitC) || 0)),
     vitD: Math.max(0, Math.round(Number(raw.vitD) || 0)),
   };
 }
@@ -291,7 +292,7 @@ function formatCatalogLine(f: any): string {
   }
   const portionTxt = portionBits.length ? ` [${portionBits.join(" / ")}]` : "";
   const m = f.micros && typeof f.micros === "object"
-    ? ` | Micros: fibra ${Number(f.micros.fiber) || 0}g, sodio ${Number(f.micros.sodium) || 0}mg, azúcar ${Number(f.micros.sugar) || 0}g, Mg ${Number(f.micros.magnesium) || 0}mg, K ${Number(f.micros.potassium) || 0}mg, Ca ${Number(f.micros.calcium) || 0}mg, Fe ${Number(f.micros.iron) || 0}mg, VitD ${Number(f.micros.vitD) || 0}UI`
+    ? ` | Micros: fibra ${Number(f.micros.fiber) || 0}g, sodio ${Number(f.micros.sodium) || 0}mg, azúcar ${Number(f.micros.sugar) || 0}g, Mg ${Number(f.micros.magnesium) || 0}mg, K ${Number(f.micros.potassium) || 0}mg, Ca ${Number(f.micros.calcium) || 0}mg, Fe ${Number(f.micros.iron) || 0}mg, VitC ${Number(f.micros.vitC) || 0}mg, VitD ${Number(f.micros.vitD) || 0}UI`
     : "";
   return `- ${f.name}${portionTxt}: ${Math.round(Number(f.kcal) || 0)} kcal, ${Number(f.p) || 0}g P, ${Number(f.c) || 0}g C, ${Number(f.f) || 0}g G${m}`;
 }
@@ -843,7 +844,7 @@ Analizá el mensaje (texto, foto de comida/tabla nutricional o audio) y devolvé
     "emoji": "🍽️",
     "mealType": "breakfast" | "lunch" | "snack" | "dinner" | "extra",
     "matchedSavedFood": "Nombre del alimento guardado si usaste uno del catálogo frecuente/global, o vacío",
-    "micros": { "fiber": 0, "sodium": 0, "sugar": 0, "magnesium": 0, "potassium": 0, "calcium": 0, "iron": 0, "vitD": 0 }
+    "micros": { "fiber": 0, "sodium": 0, "sugar": 0, "magnesium": 0, "potassium": 0, "calcium": 0, "iron": 0, "vitC": 0, "vitD": 0 }
   },
   "customFood": {
     "name": "Nombre limpio del producto sin porción (ej: Tostadas Clásicas Riera)",
@@ -857,7 +858,7 @@ Analizá el mensaje (texto, foto de comida/tabla nutricional o audio) y devolvé
     "f": 0,
     "emoji": "📦",
     "isCommercialBrand": true,
-    "micros": { "fiber": 0, "sodium": 0, "sugar": 0, "magnesium": 0, "potassium": 0, "calcium": 0, "iron": 0, "vitD": 0 }
+    "micros": { "fiber": 0, "sodium": 0, "sugar": 0, "magnesium": 0, "potassium": 0, "calcium": 0, "iron": 0, "vitC": 0, "vitD": 0 }
   },
   "recipe": {
     "title": "Nombre rico y claro en español argentino (ej: Ñoquis con estofado magro)",
@@ -868,7 +869,7 @@ Analizá el mensaje (texto, foto de comida/tabla nutricional o audio) y devolvé
     "p": 0,
     "c": 0,
     "f": 0,
-    "micros": { "fiber": 0, "sodium": 0, "sugar": 0, "magnesium": 0, "potassium": 0, "calcium": 0, "iron": 0, "vitD": 0 },
+    "micros": { "fiber": 0, "sodium": 0, "sugar": 0, "magnesium": 0, "potassium": 0, "calcium": 0, "iron": 0, "vitC": 0, "vitD": 0 },
     "ingredients": ["160g ñoquis de papa o calabaza", "150g cuadril/peceto magro en cubos", "..."],
     "steps": ["Paso 1 conciso...", "Paso 2 conciso...", "Paso 3 conciso..."],
     "fitReason": "Ej: Encaja en tu rango habitual de almuerzo (~500-620 kcal) y suma buena proteína",
@@ -975,40 +976,403 @@ async function handleLinkAttempt(phone: string, text: string): Promise<boolean> 
     return true;
   }
 
-  // 2) Fallback: VINCULAR tu@email.com
+  // 2) Si escribe VINCULAR email@..., por seguridad dirigirlo al botón con código único de la App
   const emailMatch = text.match(/VINCULAR\s+([^\s@]+@[^\s@]+\.[^\s@]+)/i);
   if (emailMatch) {
-    const email = emailMatch[1].toLowerCase().trim();
-    const users = await sbGet(`michufit_users?email=ilike.${encodeURIComponent(email)}&select=id,name,email&limit=1`);
-    const u = users?.[0];
-    if (!u) {
-      await replyText(phone, `🐱 No encontré ninguna cuenta con el correo *${email}*. Revisá que sea el mismo email con el que entrás a Michu Fit.`);
-      return true;
-    }
-    await sbInsert("michufit_whatsapp_links", {
-      user_id: u.id,
-      user_name: u.name,
-      phone: normPhone,
-      link_code: "MAIL-" + Date.now().toString(36).toUpperCase().slice(-6),
-      status: "linked",
-      linked_at: new Date().toISOString(),
-      updated_at: new Date().toISOString(),
-    });
     await replyButtons(
       phone,
-      `🐱 ¡Vinculado, *${u.name}*! Ya podés registrarme comidas por texto, foto o audio y se cargan directo en tu Diario de Michu Fit.`,
+      `🔐 Por seguridad de tu cuenta, para vincular un correo existente entrá a *Michu Fit* (https://michu-fit.github.io/michufit/) → menú *☰* → *👤 Perfil / Cuenta* → tocá *📲 Vincular mi WhatsApp* (se genera tu código único en 1 toque).\n\n¿O querés crear una cuenta nueva acá mismo?`,
       [
-        { id: "day_summary", title: "📊 Ver mi día" },
-        { id: "water_plus_1", title: "💧 +1 Agua" },
-        { id: "open_menu", title: "⚙️ Opciones" },
+        { id: "onboard_start", title: "✨ Crear cuenta acá" },
+        { id: "link_help", title: "🔗 Cómo vincular" },
       ],
-      u.id,
-      u.name,
     );
     return true;
   }
 
   return false;
+}
+
+// ---------------- Alta Express de Nuevos Usuarios por WhatsApp ----------------
+async function hashAppPassword(pwd: string): Promise<string> {
+  const bytes = new TextEncoder().encode("michufit_salt_v1_" + String(pwd || "").trim());
+  const digest = await crypto.subtle.digest("SHA-256", bytes);
+  return Array.from(new Uint8Array(digest)).map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+function parseBasicStatsFromText(raw: string): { sex: "male" | "female"; age: number; height: number; weight: number } | null {
+  const t = String(raw || "")
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/,/g, ".");
+
+  const tNoMeters = t.replace(/\d+(?:\.\d+)?\s*(?:m|mts|metros)\b/g, " ");
+  let sex: "male" | "female" | null = null;
+  if (/\b(mujer|femenino|femenina|chica|fem|f)\b/.test(tNoMeters)) sex = "female";
+  else if (/\b(hombre|masculino|varon|chico|masc|h)\b/.test(tNoMeters)) sex = "male";
+  else if (/\bm\b/.test(tNoMeters)) sex = "female";
+  if (!sex) return null;
+
+  const nums = (t.match(/\d+(?:\.\d+)?/g) || []).map((x) => Number(x)).filter((n) => Number.isFinite(n));
+  if (nums.length < 3) return null;
+
+  let age: number | null = null;
+  let height: number | null = null;
+  let weight: number | null = null;
+
+  // 1) Buscar por unidades explícitas primero
+  const mAge = t.match(/(\d{2})\s*(?:anos|a\b)/);
+  if (mAge) age = Number(mAge[1]);
+  const mHeightM = t.match(/\b(1\.\d{1,2}|2\.\d{1,2})\s*(?:m|mts|metros)?\b/);
+  if (mHeightM) height = Math.round(Number(mHeightM[1]) * 100);
+  const mHeightCm = t.match(/\b(1[2-9]\d|2[0-2]\d)\s*(?:cm)?\b/);
+  if (!height && mHeightCm) height = Number(mHeightCm[1]);
+  const mWeight = t.match(/(\d{2,3}(?:\.\d+)?)\s*(?:kg|kilos|k\b)/);
+  if (mWeight) weight = Number(mWeight[1]);
+
+  // 2) Completar con orden natural [edad, altura, peso] para números restantes
+  const remaining = nums.filter((n) => {
+    if (age !== null && Math.abs(n - age) < 0.01) return false;
+    if (height !== null && (Math.abs(n - height) < 0.01 || Math.abs(n * 100 - height) < 0.5)) return false;
+    if (weight !== null && Math.abs(n - weight) < 0.01) return false;
+    return true;
+  });
+
+  if (height === null) {
+    const hCand = remaining.find((n) => (n >= 120 && n <= 230) || (n >= 1.2 && n <= 2.3));
+    if (hCand !== undefined) {
+      height = hCand < 3 ? Math.round(hCand * 100) : Math.round(hCand);
+      remaining.splice(remaining.indexOf(hCand), 1);
+    }
+  }
+  if (age === null) {
+    const aCand = remaining.find((n) => Number.isInteger(n) && n >= 14 && n <= 95);
+    if (aCand !== undefined) {
+      age = aCand;
+      remaining.splice(remaining.indexOf(aCand), 1);
+    }
+  }
+  if (weight === null) {
+    const wCand = remaining.find((n) => n >= 35 && n <= 250);
+    if (wCand !== undefined) {
+      weight = Math.round(wCand * 10) / 10;
+    }
+  }
+
+  if (!age || age < 14 || age > 95) return null;
+  if (!height || height < 120 || height > 230) return null;
+  if (!weight || weight < 35 || weight > 250) return null;
+  return { sex, age, height, weight };
+}
+
+async function saveOnboardingDraft(normPhone: string, draft: Record<string, unknown>, existingId?: number) {
+  if (existingId) {
+    await sbPatch(`michufit_whatsapp_links?id=eq.${existingId}`, {
+      user_name: JSON.stringify(draft),
+      status: "onboarding",
+      updated_at: new Date().toISOString(),
+    });
+  } else {
+    await sbInsert("michufit_whatsapp_links", {
+      user_id: `onboard-${normPhone}`,
+      user_name: JSON.stringify(draft),
+      phone: normPhone,
+      link_code: `ONB-${Date.now().toString(36).toUpperCase().slice(-5)}-${normPhone.slice(-4)}`,
+      status: "onboarding",
+      updated_at: new Date().toISOString(),
+    });
+  }
+}
+
+async function handleUnlinkedOnboarding(
+  phone: string,
+  textBody: string,
+  interactiveId: string,
+  waProfileName: string,
+) {
+  const normPhone = normalizePhone(phone);
+  const cleanWaName = String(waProfileName || "").replace(/[^\p{L}\s]/gu, "").trim().split(/\s+/)[0] || "";
+
+  // Buscar si ya tiene un alta en progreso
+  const variants = phoneVariants(normPhone);
+  const inList = variants.map((v) => encodeURIComponent(v)).join(",");
+  const onbRows = await sbGet(
+    `michufit_whatsapp_links?phone=in.(${inList})&status=eq.onboarding&order=updated_at.desc&limit=1`,
+  );
+  const onbRow = onbRows?.[0] || null;
+  let draft: any = null;
+  if (onbRow?.user_name) {
+    try { draft = JSON.parse(String(onbRow.user_name)); } catch { draft = null; }
+  }
+
+  const lower = String(textBody || "").toLowerCase().trim();
+
+  if (interactiveId === "link_help") {
+    await replyButtons(
+      phone,
+      `🔗 *Cómo vincular tu cuenta existente de Michu Fit:*\n\n1️⃣ Entrá a *Michu Fit* (https://michu-fit.github.io/michufit/) o abrí la App en tu celu.\n2️⃣ Tocá el menú *☰* → *👤 Perfil / Cuenta*.\n3️⃣ Tocá *📲 Vincular mi WhatsApp* y enviame el mensaje con el código \`VINCULAR-XXXXXX\` que aparece prearmado.\n\nSi todavía no tenés cuenta, podés crearla acá en 30 segundos:`,
+      [{ id: "onboard_start", title: "✨ Crear cuenta acá" }],
+    );
+    return;
+  }
+
+  if (draft && /^(cancelar|salir|reiniciar)$/.test(lower)) {
+    if (onbRow?.id) {
+      await sbPatch(`michufit_whatsapp_links?id=eq.${onbRow.id}`, { status: "cancelled", updated_at: new Date().toISOString() });
+    }
+    await replyButtons(
+      phone,
+      "🐱 ¡Sin problema! Cancelé el registro. Cuando quieras empezar de nuevo o vincular una cuenta, tocá una opción:",
+      [
+        { id: "onboard_start", title: "✨ Crear cuenta acá" },
+        { id: "link_help", title: "🔗 Ya tengo cuenta" },
+      ],
+    );
+    return;
+  }
+
+  // Iniciar alta express
+  if (interactiveId === "onboard_start") {
+    const newDraft = { step: "name", suggestedName: cleanWaName };
+    await saveOnboardingDraft(normPhone, newDraft, onbRow?.id);
+    if (cleanWaName.length >= 2) {
+      await replyButtons(
+        phone,
+        `🐱 ¡Qué bueno sumarte a *Michu Fit*! Creamos tu cuenta en *30 segundos*.\n\n1️⃣ ¿Querés que te llame *${cleanWaName}*? _(Tocá el botón o escribime otro nombre)_`,
+        [{ id: "onboard_name_ok", title: `✅ Sí, ${cleanWaName}`.slice(0, 20) }],
+      );
+    } else {
+      await replyText(
+        phone,
+        `🐱 ¡Qué bueno sumarte a *Michu Fit*! Creamos tu cuenta en *30 segundos*.\n\n1️⃣ ¿Cómo te llamás?`,
+      );
+    }
+    return;
+  }
+
+  // Si no hay alta en curso, mostrar bienvenida con 2 botones claros
+  if (!draft || !draft.step) {
+    await replyButtons(
+      phone,
+      `🐱 ¡Hola${cleanWaName ? `, *${cleanWaName}*` : ""}! Soy *Michu Fit*, tu asistente nutricional por WhatsApp.\n\nTodavía no tengo este número asociado a una cuenta. ¿Qué querés hacer?`,
+      [
+        { id: "onboard_start", title: "✨ Crear cuenta acá" },
+        { id: "link_help", title: "🔗 Ya tengo cuenta" },
+      ],
+    );
+    return;
+  }
+
+  // PASO 1: Nombre
+  if (draft.step === "name") {
+    const chosenName = interactiveId === "onboard_name_ok"
+      ? (draft.suggestedName || cleanWaName || "Amigo")
+      : String(textBody || "").trim().slice(0, 40);
+    if (chosenName.length < 2) {
+      await replyText(phone, "🐱 Decime tu nombre (al menos 2 letras) así te conozco.");
+      return;
+    }
+    draft.name = chosenName;
+    draft.step = "goal";
+    await saveOnboardingDraft(normPhone, draft, onbRow?.id);
+    await replyButtons(
+      phone,
+      `¡Un gusto, *${chosenName}*! 🎉\n\n2️⃣ ¿Cuál es tu objetivo principal hoy?`,
+      [
+        { id: "onboard_goal:recommended", title: "🔥 Bajar de peso" },
+        { id: "onboard_goal:maintain", title: "⚖️ Mantenerme" },
+        { id: "onboard_goal:surplus_lean", title: "💪 Ganar músculo" },
+      ],
+    );
+    return;
+  }
+
+  // PASO 2: Objetivo
+  if (draft.step === "goal") {
+    let goalKey = "";
+    if (interactiveId.startsWith("onboard_goal:")) {
+      goalKey = interactiveId.slice("onboard_goal:".length);
+    } else if (/bajar|adelgazar|grasa|definir|perder/.test(lower)) {
+      goalKey = "recommended";
+    } else if (/mantener|salud|sostener/.test(lower)) {
+      goalKey = "maintain";
+    } else if (/ganar|musculo|músculo|volumen|subir/.test(lower)) {
+      goalKey = "surplus_lean";
+    }
+    if (!goalKey) {
+      await replyButtons(
+        phone,
+        `Tocá una de las 3 opciones para seguir, *${draft.name}*:`,
+        [
+          { id: "onboard_goal:recommended", title: "🔥 Bajar de peso" },
+          { id: "onboard_goal:maintain", title: "⚖️ Mantenerme" },
+          { id: "onboard_goal:surplus_lean", title: "💪 Ganar músculo" },
+        ],
+      );
+      return;
+    }
+    draft.deficitType = goalKey;
+    draft.step = "stats";
+    await saveOnboardingDraft(normPhone, draft, onbRow?.id);
+    await replyText(
+      phone,
+      `3️⃣ ¡Anotado! Para calcular tus calorías y proteína exactas, pasame en *un solo mensaje*:\n*Sexo (Hombre o Mujer), edad, altura y peso*\n\n_Ejemplo: Hombre, 35 años, 175 cm, 82,5 kg_\n_(o: Mujer, 29, 165, 62)_`,
+    );
+    return;
+  }
+
+  // PASO 3: Datos básicos (sexo, edad, altura, peso)
+  if (draft.step === "stats") {
+    const parsedStats = parseBasicStatsFromText(textBody);
+    if (!parsedStats) {
+      await replyText(
+        phone,
+        `🐱 Me faltó algún dato para calcular tu meta. Escribilo en una línea con los 4 datos:\n*Sexo, edad, altura y peso*\n\n_Ej: Hombre, 35 años, 175 cm, 82 kg_`,
+      );
+      return;
+    }
+    draft.sex = parsedStats.sex;
+    draft.age = parsedStats.age;
+    draft.height = parsedStats.height;
+    draft.weight = parsedStats.weight;
+    draft.step = "email";
+    await saveOnboardingDraft(normPhone, draft, onbRow?.id);
+    await replyText(
+      phone,
+      `✅ ¡Perfecto! (${parsedStats.sex === "female" ? "Mujer" : "Hombre"}, ${parsedStats.age} años, ${parsedStats.height} cm, ${parsedStats.weight} kg)\n\n4️⃣ *Último paso:* pasame tu *email* para crear tu cuenta y que también puedas entrar a la App y Web de Michu Fit.\n_(Si es Gmail, después entrás con 1 clic en *Continuar con Google*)_.`,
+    );
+    return;
+  }
+
+  // PASO 4: Email -> Crear cuenta real en michufit_users y vincular
+  if (draft.step === "email") {
+    const emailMatch = String(textBody || "").trim().match(/[^\s@]+@[^\s@]+\.[^\s@]+/);
+    if (!emailMatch) {
+      await replyText(phone, "🐱 Ese correo no parece válido. Escribime solo tu email (ej: _tu.nombre@gmail.com_).");
+      return;
+    }
+    const email = emailMatch[0].toLowerCase().trim();
+    const existingUsers = await sbGet(`michufit_users?email=ilike.${encodeURIComponent(email)}&select=id,name,email&limit=1`);
+    if (existingUsers && existingUsers.length > 0) {
+      await replyButtons(
+        phone,
+        `⚠️ El correo *${email}* ya tiene una cuenta en *Michu Fit*.\n\nPor seguridad no la vinculo automáticamente desde acá: entrá a https://michu-fit.github.io/michufit/ → *☰ Perfil* → *📲 Vincular mi WhatsApp* para asociarla en 1 toque, o escribime otro correo si querés crear una cuenta nueva.`,
+        [{ id: "link_help", title: "🔗 Cómo vincular" }],
+      );
+      return;
+    }
+
+    const { dateKey } = getArgentinaNow();
+    const nowIso = new Date().toISOString();
+    const wVal = Number(draft.weight) || 75;
+    const goalW = draft.deficitType === "recommended"
+      ? Math.max(48, Math.round((wVal - 6) * 10) / 10)
+      : (draft.deficitType === "surplus_lean" ? Math.round((wVal + 4) * 10) / 10 : wVal);
+    const waterGoal = Math.max(8, Math.min(14, Math.round((wVal * 35) / 250)));
+    const tempPwd = `Michu${Math.floor(1000 + Math.random() * 9000)}`;
+    const pwdHash = await hashAppPassword(tempPwd);
+    const newId = `u-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const cleanName = String(draft.name || "Usuario").trim();
+
+    const trackerData = {
+      profile: {
+        name: cleanName,
+        sex: draft.sex === "female" ? "female" : "male",
+        age: Number(draft.age) || 30,
+        weight: wVal,
+        startWeight: wVal,
+        goalWeight: goalW,
+        height: Number(draft.height) || 170,
+        activity: 1.375,
+        metabolicMode: "standard",
+        deficitType: draft.deficitType || "recommended",
+        customDeficit: 500,
+        macroPreset: "high_protein",
+        dietType: "high_protein",
+        waterGoal,
+        waterHabit: "yes",
+        moodMode: "tender",
+        talkStyle: "direct",
+        MascotName: "Michu",
+        eatingWindowStart: "10:00",
+        eatingWindowEnd: "20:00",
+        mealsPerDay: 3,
+        healthConditions: [],
+        allergies: [],
+        extraGoals: [],
+        weeklyRateKg: 0.5,
+      },
+      customFoods: [],
+      days: {},
+      weightLog: [{ date: dateKey, weight: wVal, note: "Registro inicial WhatsApp" }],
+      measurementsLog: [],
+      fasting: { targetHours: 14, activeStart: null, history: [] },
+    };
+
+    const newUserDoc = {
+      id: newId,
+      username: email,
+      email,
+      name: cleanName,
+      passwordHash: pwdHash,
+      role: "patient",
+      status: "approved",
+      emailVerified: true,
+      source: "whatsapp_signup",
+      createdAt: dateKey,
+      trackerData,
+    };
+
+    const createdOk = await sbUpsert("michufit_users", {
+      id: newId,
+      username: email,
+      email,
+      name: cleanName,
+      role: "patient",
+      status: "approved",
+      user_doc: newUserDoc,
+      updated_at: nowIso,
+    });
+
+    if (!createdOk) {
+      await replyText(phone, "🐱 Uy, tuve un problema momentáneo al crear tu cuenta. Volvé a enviarme tu email en unos segundos.");
+      return;
+    }
+
+    const linkPayload = {
+      user_id: newId,
+      user_name: cleanName,
+      phone: normPhone,
+      link_code: `WSP-${Date.now().toString(36).toUpperCase().slice(-6)}`,
+      status: "linked",
+      linked_at: nowIso,
+      updated_at: nowIso,
+    };
+    if (onbRow?.id) {
+      await sbPatch(`michufit_whatsapp_links?id=eq.${onbRow.id}`, linkPayload);
+    } else {
+      await sbInsert("michufit_whatsapp_links", linkPayload);
+    }
+
+    const st = computeDayStats(trackerData, dateKey);
+    const isGmail = email.endsWith("@gmail.com");
+    const loginLine = isGmail
+      ? `🌐 Entrá también a la App/Web en https://michu-fit.github.io/michufit/ tocando *Continuar con Google* (o con tu email y clave temporal \`${tempPwd}\`).`
+      : `🌐 Entrá también a la App/Web en https://michu-fit.github.io/michufit/ con tu email *${email}* y clave temporal \`${tempPwd}\` _(podés cambiarla en Perfil)_.`;
+
+    await replyButtons(
+      phone,
+      `🎉 ¡Bienvenido/a a *Michu Fit*, *${cleanName}*! Tu cuenta ya está activa y sincronizada.\n\n🎯 *Tu meta diaria:* *${st.targetKcal} kcal* • 🥩 *${st.targetProt}g proteína* • 💧 *${waterGoal} vasos de agua*\n\n${loginLine}\n\nYa podés contarme qué comiste (texto, foto o audio), mandar una etiqueta o pedirme una receta adaptada 🐱✨.`,
+      [
+        { id: "day_summary", title: "📊 Ver mi día" },
+        { id: "recipe_prompt_help", title: "👨‍🍳 Pedir receta" },
+        { id: "help_how", title: "💡 Cómo usar" },
+      ],
+      newId,
+      cleanName,
+    );
+  }
 }
 
 // ---------------- Flujo de Acciones Interactivas (Botones y Listas) ----------------
@@ -1539,10 +1903,8 @@ Deno.serve(async (req: Request) => {
     }
 
     if (!user) {
-      await replyText(
-        from,
-        `🐱 ¡Hola! Soy *Michu Fit*.\n\nTodavía no vinculaste este número con tu cuenta:\n1️⃣ Abrí la app *Michu Fit* → menú *☰* → *👤 Perfil / Cuenta* → tocá *📲 Vincular mi WhatsApp*.\n\n*(O respondeme acá: \`VINCULAR tu@email.com\` con el correo de tu cuenta).*`,
-      );
+      const waProfileName = String(change?.contacts?.[0]?.profile?.name || "").trim();
+      await handleUnlinkedOnboarding(from, textBody, interactiveId, waProfileName);
       return new Response(JSON.stringify({ ok: true }), { status: 200, headers: CORS_HEADERS });
     }
 
