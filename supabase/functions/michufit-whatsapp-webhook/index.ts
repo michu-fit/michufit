@@ -9,6 +9,7 @@ const SUPABASE_SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || Deno.e
 const WA_TOKEN = (Deno.env.get("WHATSAPP_ACCESS_TOKEN") || "").trim();
 const WA_PHONE_ID = (Deno.env.get("WHATSAPP_PHONE_NUMBER_ID") || "1575908658929997").trim();
 const WA_VERIFY_TOKEN = (Deno.env.get("WHATSAPP_VERIFY_TOKEN") || "michufit_wsp_2026").trim();
+const META_APP_SECRET = (Deno.env.get("META_APP_SECRET") || "").trim();
 const ENV_GEMINI_KEY = (Deno.env.get("GEMINI_API_KEY") || "").trim();
 const GRAPH_API = "https://graph.facebook.com/v21.0";
 
@@ -1823,6 +1824,34 @@ async function handleInteractiveAction(phone: string, user: any, actionId: strin
   }
 }
 
+async function verifyMetaWebhookSignature(rawBody: string, sigHeader: string | null): Promise<boolean> {
+  if (!META_APP_SECRET) return true; // Activación automática en cuanto se cargue META_APP_SECRET en Secrets
+  if (!sigHeader || !sigHeader.startsWith("sha256=")) return false;
+  const providedHex = sigHeader.slice(7).trim().toLowerCase();
+  if (!/^[0-9a-f]{64}$/.test(providedHex)) return false;
+  try {
+    const key = await crypto.subtle.importKey(
+      "raw",
+      new TextEncoder().encode(META_APP_SECRET),
+      { name: "HMAC", hash: "SHA-256" },
+      false,
+      ["sign"],
+    );
+    const sigBuf = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(rawBody));
+    const expectedHex = Array.from(new Uint8Array(sigBuf))
+      .map((b) => b.toString(16).padStart(2, "0"))
+      .join("");
+    // Comparación en tiempo constante
+    let diff = 0;
+    for (let i = 0; i < 64; i++) {
+      diff |= providedHex.charCodeAt(i) ^ expectedHex.charCodeAt(i);
+    }
+    return diff === 0;
+  } catch {
+    return false;
+  }
+}
+
 // ---------------- Handler Principal HTTP ----------------
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") {
@@ -1845,9 +1874,16 @@ Deno.serve(async (req: Request) => {
     return new Response("Method Not Allowed", { status: 405, headers: CORS_HEADERS });
   }
 
+  let rawBody = "";
   let body: any = {};
   try {
-    body = await req.json();
+    rawBody = await req.text();
+    const sigOk = await verifyMetaWebhookSignature(rawBody, req.headers.get("x-hub-signature-256"));
+    if (!sigOk) {
+      console.warn("Blocked spoofed WhatsApp POST: invalid X-Hub-Signature-256");
+      return new Response("Unauthorized", { status: 401, headers: CORS_HEADERS });
+    }
+    body = JSON.parse(rawBody);
   } catch {
     return new Response("Bad JSON", { status: 400, headers: CORS_HEADERS });
   }

@@ -5542,6 +5542,24 @@
     // =========================================================================
     const SUPABASE_URL = "https://awnebrgpbxfrcammoiqe.supabase.co";
     const SUPABASE_KEY = "sb_publishable_rKaJq-0qEzFW0c6WGBjttg_tRtwA1pO";
+    const SUPABASE_AI_PROXY_URL = "https://awnebrgpbxfrcammoiqe.supabase.co/functions/v1/michufit-ai-proxy";
+    window.callMichuAiProxy = async function (payload, timeoutMs = 24000) {
+      try {
+        const res = await sbFetchWithTimeout(SUPABASE_AI_PROXY_URL, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "apikey": SUPABASE_KEY,
+            "Authorization": `Bearer ${SUPABASE_KEY}`
+          },
+          body: JSON.stringify(payload || {})
+        }, timeoutMs);
+        if (!res.ok) return null;
+        const data = await res.json();
+        if (data && data.ok) return data;
+      } catch (_) {}
+      return null;
+    };
     const SUPABASE_TABLE_URL = `${SUPABASE_URL}/rest/v1/michufit_users`;
 
     // Pure-JS SHA-256 (compatible con el hash de michufit_server.py en HTTP y HTTPS)
@@ -10066,7 +10084,7 @@
         btn.className = isJustAdded ? "catalog-item just-added" : "catalog-item";
         btn.innerHTML = `
           <div style="min-width:0;flex:1;">
-            <div style="font-weight:800;font-size:0.84rem;color:var(--text);word-break:break-word;">${item.emoji || "🍽️"} ${item.name}</div>
+            <div style="font-weight:800;font-size:0.84rem;color:var(--text);word-break:break-word;">${escapeHtml(item.emoji || "🍽️")} ${escapeHtml(item.name)}</div>
             <div style="font-size:0.72rem;color:var(--text-muted);">${item.kcal} kcal • ${item.p}g P • ${item.c}g C • ${item.f}g G</div>
           </div>
           ${isJustAdded
@@ -10118,7 +10136,7 @@
         aiBtn.style.borderColor = "var(--purple)";
         aiBtn.innerHTML = `
           <div>
-            <div style="font-weight:700;font-size:0.84rem;color:var(--purple);">🔍 Calcular "${rawQuery}" con IA + OpenFoodFacts</div>
+            <div style="font-weight:700;font-size:0.84rem;color:var(--purple);">🔍 Calcular "${escapeHtml(rawQuery)}" con IA + OpenFoodFacts</div>
             <div style="font-size:0.73rem;color:var(--text-muted);">Busca automáticamente en la base mundial y lo aprende para todos</div>
           </div>
           <span style="color:var(--purple);font-weight:800;font-size:0.86rem;">Abrir →</span>
@@ -10310,23 +10328,23 @@
             return `
               <div class="${rowClass}">
                 <div class="meal-item-left">
-                  <button type="button" class="plan-check-btn ${consumed ? "checked" : ""}" data-toggle-plan-id="${item.id}" title="${consumed ? "Desmarcar como ingerido" : "Marcar comida como ingerida"}">
+                  <button type="button" class="plan-check-btn ${consumed ? "checked" : ""}" data-toggle-plan-id="${escapeHtml(item.id)}" title="${consumed ? "Desmarcar como ingerido" : "Marcar comida como ingerida"}">
                     ${consumed ? "✓" : ""}
                   </button>
-                  <span style="font-size:1.22rem;">${item.emoji || "🍽️"}</span>
+                  <span style="font-size:1.22rem;">${escapeHtml(item.emoji || "🍽️")}</span>
                   <div>
                     <div class="meal-item-title" style="${!consumed ? 'color:var(--text-muted);' : ''}">
-                      ${item.name}${badgeHtml}
+                      ${escapeHtml(item.name)}${badgeHtml}
                     </div>
                     <div class="meal-item-macros">
-                      ${item.p}g P • ${item.c}g C • ${item.f}g G ${consumed && item.time ? `• 🕒 ${item.time}` : (!consumed ? "• Tocá el check al comerlo" : "")}
+                      ${item.p}g P • ${item.c}g C • ${item.f}g G ${consumed && item.time ? `• 🕒 ${escapeHtml(item.time)}` : (!consumed ? "• Tocá el check al comerlo" : "")}
                     </div>
                   </div>
                 </div>
                 <div class="meal-item-right">
                   <strong style="${!consumed ? 'color:var(--text-muted);font-weight:600;' : ''}">${item.kcal} kcal</strong>
-                  <button type="button" class="icon-del" data-edit-meal-id="${item.id}" title="Editar comida">✏️</button>
-                  <button type="button" class="icon-del" data-del-id="${item.id}" title="Eliminar alimento">🗑️</button>
+                  <button type="button" class="icon-del" data-edit-meal-id="${escapeHtml(item.id)}" title="Editar comida">✏️</button>
+                  <button type="button" class="icon-del" data-del-id="${escapeHtml(item.id)}" title="Eliminar alimento">🗑️</button>
                 </div>
               </div>
             `;
@@ -10558,27 +10576,27 @@
                 : `<span style="font-size:0.66rem;font-weight:800;padding:1px 6px;border-radius:999px;background:var(--purple-soft);color:var(--purple);margin-left:5px;">⬜ Planificado</span>`)
             : "";
           const detailsHtml = ex.details
-            ? `<div style="font-size:0.73rem;color:var(--text-muted);margin-top:3px;line-height:1.35;">${ex.details}</div>`
+            ? `<div style="font-size:0.73rem;color:var(--text-muted);margin-top:3px;line-height:1.35;">${escapeHtml(ex.details)}</div>`
             : "";
           const notesHtml = ex.notes
-            ? `<div style="font-size:0.7rem;color:var(--accent);margin-top:2px;font-weight:600;">💡 ${ex.notes}</div>`
+            ? `<div style="font-size:0.7rem;color:var(--accent);margin-top:2px;font-weight:600;">💡 ${escapeHtml(ex.notes)}</div>`
             : "";
           return `
             <div class="${itemCls}" style="align-items:flex-start;">
               <div class="meal-item-left" style="align-items:flex-start;">
                 ${checkBtn}
-                <span style="font-size:1.25rem;line-height:1.1;">${ex.emoji || "🏃"}</span>
+                <span style="font-size:1.25rem;line-height:1.1;">${escapeHtml(ex.emoji || "🏃")}</span>
                 <div style="min-width:0;">
-                  <div class="meal-item-title">${ex.name}${badgeHtml}</div>
-                  <div class="meal-item-macros">⏱️ ${ex.minutes || 45} min ${ex.time ? `• 🕒 ${ex.time}` : ""}</div>
+                  <div class="meal-item-title">${escapeHtml(ex.name)}${badgeHtml}</div>
+                  <div class="meal-item-macros">⏱️ ${ex.minutes || 45} min ${ex.time ? `• 🕒 ${escapeHtml(ex.time)}` : ""}</div>
                   ${detailsHtml}
                   ${notesHtml}
                 </div>
               </div>
               <div class="meal-item-right" style="flex-shrink:0;">
                 <strong style="color:${isDone ? "var(--accent)" : "var(--text-muted)"};">${isDone ? `-${ex.kcal}` : `~${ex.kcal}`} kcal</strong>
-                <button type="button" class="icon-del" data-edit-ex-id="${ex.id}" title="Editar pasos o calorías">✏️</button>
-                <button type="button" class="icon-del" data-del-ex-id="${ex.id}" title="Eliminar ejercicio">🗑️</button>
+                <button type="button" class="icon-del" data-edit-ex-id="${escapeHtml(ex.id)}" title="Editar pasos o calorías">✏️</button>
+                <button type="button" class="icon-del" data-del-ex-id="${escapeHtml(ex.id)}" title="Eliminar ejercicio">🗑️</button>
               </div>
             </div>
           `;
@@ -10745,16 +10763,16 @@
       list.innerHTML = exItems.map(ex => `
         <div class="meal-item">
           <div class="meal-item-left">
-            <span>${ex.emoji || "🏃"}</span>
+            <span>${escapeHtml(ex.emoji || "🏃")}</span>
             <div>
-              <div class="meal-item-title">${ex.name}</div>
-              <div class="meal-item-macros">⏱️ ${ex.minutes || 45} min ${ex.time ? `• 🕒 ${ex.time}` : ""}</div>
+              <div class="meal-item-title">${escapeHtml(ex.name)}</div>
+              <div class="meal-item-macros">⏱️ ${ex.minutes || 45} min ${ex.time ? `• 🕒 ${escapeHtml(ex.time)}` : ""}</div>
             </div>
           </div>
           <div class="meal-item-right">
             <strong style="color:var(--accent);">-${ex.kcal} kcal</strong>
-            <button type="button" class="icon-del" data-modal-edit-ex="${ex.id}" title="Editar pasos o calorías">✏️</button>
-            <button type="button" class="icon-del" data-modal-del-ex="${ex.id}" title="Eliminar ejercicio">🗑️</button>
+            <button type="button" class="icon-del" data-modal-edit-ex="${escapeHtml(ex.id)}" title="Editar pasos o calorías">✏️</button>
+            <button type="button" class="icon-del" data-modal-del-ex="${escapeHtml(ex.id)}" title="Eliminar ejercicio">🗑️</button>
           </div>
         </div>
       `).join("");
@@ -10892,7 +10910,7 @@
         if (r && r.items && r.items.length > 0) {
           const itemsPills = r.items.map(it =>
             `<div style="display:flex;justify-content:space-between;gap:8px;padding:3px 0;border-bottom:1px dashed var(--border);">
-              <span>${it.emoji || "🍽️"} <strong>${it.name}</strong> <small style="color:var(--text-muted);">(${it.quantity})</small></span>
+              <span>${escapeHtml(it.emoji || "🍽️")} <strong>${escapeHtml(it.name)}</strong> <small style="color:var(--text-muted);">(${escapeHtml(it.quantity)})</small></span>
               <span style="white-space:nowrap;font-weight:700;color:var(--accent);">${it.kcal} kcal <small style="color:var(--text-muted);font-weight:500;">(${it.p}P / ${it.c}C / ${it.f}G)</small></span>
             </div>`
           ).join("");
@@ -11862,16 +11880,32 @@
         (extraCtx ? `\nContexto adicional indicado por el usuario: "${extraCtx}". Respetá las cantidades o aclaraciones que indicó.` : "") +
         `\nIdentificá cada ingrediente o componente visible, estimá su peso en gramos reales consumibles (ej. cocido/escurrido) y calculá calorías (kcal), proteínas (p), carbohidratos (c), grasas (f) y los 9 micronutrientes totales del plato en "micros" (fiber en g, sodium en mg, sugar en g, magnesium en mg, potassium en mg, calcium en mg, iron en mg, vitC en mg, vitD en UI) con rigor nutricional (tablas SARA Argentina / USDA). Si es una etiqueta nutricional, leé los valores exactos por porción. Usá español rioplatense ("vos").`;
 
-      await ensureCloudVisionConfigLoaded();
       let rawVision = null;
       let gasMissingUrlFetchPerm = false;
-      const activeKey = (
-        localStorage.getItem("michufit_gemini_key") ||
-        window._michuCloudVisionKey ||
-        ""
-      ).trim();
-      if (activeKey) {
-        rawVision = await callGeminiInteractionsVisionDirect(activeKey, visionPrompt, cleanB64, cleanMime);
+
+      // 1) Proxy seguro en servidor (mantiene GEMINI_API_KEY fuera del navegador)
+      const serverProxyData = await window.callMichuAiProxy({
+        action: "vision_json",
+        prompt: visionPrompt,
+        imageBase64: cleanB64,
+        mimeType: cleanMime,
+        schema: FOOD_VISION_JSON_SCHEMA
+      }, 25000);
+      if (serverProxyData && serverProxyData.parsed) {
+        rawVision = { parsed: serverProxyData.parsed, modelUsed: serverProxyData.modelUsed || "gemini-proxy" };
+      }
+
+      // 2) Fallback transitorio si el proxy aún no fue desplegado o si el admin usa clave local
+      if (!rawVision) {
+        await ensureCloudVisionConfigLoaded();
+        const activeKey = (
+          localStorage.getItem("michufit_gemini_key") ||
+          window._michuCloudVisionKey ||
+          ""
+        ).trim();
+        if (activeKey) {
+          rawVision = await callGeminiInteractionsVisionDirect(activeKey, visionPrompt, cleanB64, cleanMime);
+        }
       }
 
       if (!rawVision) {
@@ -12086,7 +12120,7 @@
             ✅ Sumado en ${slotLabel}
           </div>
           <div style="font-size:0.82rem;font-weight:700;color:#f8fafc;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
-            ${newItem.emoji || "🍽️"} ${shortName}
+            ${escapeHtml(newItem.emoji || "🍽️")} ${escapeHtml(shortName)}
           </div>
           <div style="font-size:0.71rem;color:#94a3b8;font-weight:600;">
             +${newItem.kcal} kcal • ${newItem.p}g P
@@ -12749,11 +12783,12 @@
     };
 
     function escapeHtml(str) {
-      return String(str || "")
+      return String(str ?? "")
         .replace(/&/g, "&amp;")
         .replace(/</g, "&lt;")
         .replace(/>/g, "&gt;")
-        .replace(/"/g, "&quot;");
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
     }
 
     function computeWeeklyExecutiveData(weekOffset = 0) {
@@ -15199,7 +15234,7 @@
 
       const itemsPills = (r.items || []).map(it =>
         `<div style="display:flex;justify-content:space-between;gap:8px;padding:3px 0;border-bottom:1px dashed var(--border);">
-          <span>${it.emoji || "🍽️"} <strong>${it.name}</strong> <small style="color:var(--text-muted);">(${it.quantity})</small></span>
+          <span>${escapeHtml(it.emoji || "🍽️")} <strong>${escapeHtml(it.name)}</strong> <small style="color:var(--text-muted);">(${escapeHtml(it.quantity)})</small></span>
           <span style="white-space:nowrap;font-weight:700;color:var(--accent);">${it.kcal} kcal <small style="color:var(--text-muted);font-weight:500;">(${it.p}P / ${it.c}C / ${it.f}G)</small></span>
         </div>`
       ).join("");
@@ -18944,7 +18979,16 @@ function doPost(e) {
 
 Respondé en español rioplatense ("vos"), en 2 a 3 oraciones cortas y contundentes (máx 430 caracteres), SIN markdown ni asteriscos. Si el déficit o superávit es agresivo o poco realista, decilo claramente sin felicitarlo falsamente, explicando el impacto real según sus metas/gasto y proponiendo ${ev.recRateKg} kg/sem.`;
 
-        // 1. Intentar con Gemini API directa si hay clave configurada en el dispositivo
+        // 1. Proxy seguro en servidor (Supabase Edge Function michufit-ai-proxy)
+        if (typeof window.callMichuAiProxy === "function") {
+          const pTxt = await window.callMichuAiProxy({ action: "text", prompt }, 16000);
+          if (pTxt && pTxt.text && pTxt.text.length > 30) {
+            bpGeminiWizardCache = { sig, text: String(pTxt.text).replace(/\*\*/g, "").trim(), source: "gemini" };
+            return bpGeminiWizardCache;
+          }
+        }
+
+        // 2. Fallback: Gemini API directa si hay clave local configurada en el dispositivo
         const localKey = (localStorage.getItem("michufit_gemini_key") || "").trim();
         if (localKey) {
           try {
@@ -22167,8 +22211,6 @@ Respondé en español rioplatense ("vos"), en 2 a 3 oraciones cortas y contunden
               reader.readAsDataURL(file);
             });
             const cleanB64 = String(dataUrl).replace(/^data:[^;]+;base64,/, "").trim();
-            await ensureCloudVisionConfigLoaded();
-            const activeKey = (localStorage.getItem("michufit_gemini_key") || window._michuCloudVisionKey || "").trim();
             const healthSchema = {
               type: "object",
               properties: {
@@ -22194,6 +22236,22 @@ Respondé en español rioplatense ("vos"), en 2 a 3 oraciones cortas y contunden
             const healthPrompt = "Leé esta captura de Samsung Health, Google Fit, Apple Fitness, Garmin o Strava. Extraé el total de pasos del día (steps, atención a comas o puntos de miles como 3,468 = 3468), los minutos de actividad diaria (minutes) y las calorías activas diarias (activeKcal). No dupliques entrenamientos semanales ('Entrenos esta semana').";
 
             let parsedHealth = null;
+            if (typeof window.callMichuAiProxy === "function") {
+              const pH = await window.callMichuAiProxy({
+                action: "vision_json",
+                prompt: healthPrompt,
+                imageBase64: cleanB64,
+                mimeType: "image/jpeg",
+                schema: healthSchema
+              }, 22000);
+              if (pH && pH.parsed && Number(pH.parsed.steps) > 0) {
+                parsedHealth = pH.parsed;
+              }
+            }
+            if (!parsedHealth) {
+              await ensureCloudVisionConfigLoaded();
+            }
+            const activeKey = !parsedHealth ? (localStorage.getItem("michufit_gemini_key") || window._michuCloudVisionKey || "").trim() : "";
             if (activeKey) {
               const models = await resolveAvailableGeminiVisionModels(activeKey);
               for (const mName of models) {
@@ -29603,7 +29661,7 @@ Respondé en español rioplatense ("vos"), en 2 a 3 oraciones cortas y contunden
           const totalSessions = dateKeys.reduce((acc, k) => acc + pendingRoutineByDate[k].length, 0);
           const sampleHtml = dateKeys.slice(0, 8).map(dk => {
             const listTxt = pendingRoutineByDate[dk]
-              .map(x => `${x.emoji} <strong>${x.name}</strong> (${x.minutes}m • ~${x.kcal} kcal)`)
+              .map(x => `${escapeHtml(x.emoji)} <strong>${escapeHtml(x.name)}</strong> (${x.minutes}m • ~${x.kcal} kcal)`)
               .join("<br/>");
             return `<div style="padding:4px 0;border-bottom:1px dashed var(--border);"><span style="color:var(--accent);font-weight:800;">${dk}</span>: ${listTxt}</div>`;
           }).join("");
@@ -29617,7 +29675,7 @@ Respondé en español rioplatense ("vos"), en 2 a 3 oraciones cortas y contunden
           `;
           btnApply.disabled = false;
         } catch (err) {
-          prev.innerHTML = `<span style="color:var(--danger);font-weight:700;">⚠️ Error al leer el archivo: ${err?.message || "formato no reconocido"}.</span>`;
+          prev.innerHTML = `<span style="color:var(--danger);font-weight:700;">⚠️ Error al leer el archivo: ${escapeHtml(err?.message || "formato no reconocido")}.</span>`;
         }
       });
 
