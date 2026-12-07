@@ -28383,13 +28383,24 @@ Respondé en español rioplatense ("vos"), en 2 a 3 oraciones cortas y contunden
         };
       }
 
+      function openWhatsappUniversalUrl(url) {
+        const ua = navigator.userAgent || "";
+        const isMobileOrIOS = /iPhone|iPad|iPod|Android/i.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+        if (isMobileOrIOS) {
+          window.location.href = url;
+          return;
+        }
+        const win = window.open(url, "_blank", "noopener");
+        if (!win) window.location.href = url;
+      }
+
       async function triggerSmartWhatsappOpen(btnEl) {
         if (!currentUserInfo || !currentUserInfo.id) {
           alert("Primero iniciá sesión en tu cuenta de Michu Fit.");
           return;
         }
         if (_isWhatsappLinked) {
-          window.open(`https://wa.me/${MICHU_WSP_PHONE}`, "_blank", "noopener");
+          openWhatsappUniversalUrl(`https://wa.me/${MICHU_WSP_PHONE}`);
           return;
         }
         const isTextBtn = btnEl && btnEl.id === "btnLinkMyWhatsapp";
@@ -28416,14 +28427,12 @@ Respondé en español rioplatense ("vos"), en 2 a 3 oraciones cortas y contunden
           }, 8000);
           const waUrl = `https://wa.me/${MICHU_WSP_PHONE}?text=${encodeURIComponent("VINCULAR-" + code)}`;
           if (!res.ok) {
-            const emailFallback = currentUserInfo.email ? `VINCULAR ${currentUserInfo.email}` : `VINCULAR-${code}`;
-            window.open(`https://wa.me/${MICHU_WSP_PHONE}?text=${encodeURIComponent(emailFallback)}`, "_blank", "noopener");
-          } else {
-            window.open(waUrl, "_blank", "noopener");
+            alert("No pudimos generar tu código de vinculación en este momento. Verificá tu conexión e intentá nuevamente.");
+            return;
           }
+          openWhatsappUniversalUrl(waUrl);
         } catch (_) {
-          const emailFallback = currentUserInfo.email ? `VINCULAR ${currentUserInfo.email}` : "Hola Michu";
-          window.open(`https://wa.me/${MICHU_WSP_PHONE}?text=${encodeURIComponent(emailFallback)}`, "_blank", "noopener");
+          alert("No pudimos conectar con el servidor para vincular tu WhatsApp. Probá de nuevo en unos segundos.");
         } finally {
           if (btnEl) btnEl.disabled = false;
           if (isTextBtn) btnEl.textContent = origLabel;
