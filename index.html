@@ -11239,6 +11239,13 @@
 
     function splitFoodDescription(raw) {
       const protectedText = String(raw || "")
+        .replace(/½/g, " 1__FRAC__2 ")
+        .replace(/¼/g, " 1__FRAC__4 ")
+        .replace(/¾/g, " 3__FRAC__4 ")
+        .replace(/⅓/g, " 1__FRAC__3 ")
+        .replace(/⅔/g, " 2__FRAC__3 ")
+        .replace(/\b(\d+)\s*\/\s*(\d+)\b/g, "$1__FRAC__$2")
+        .replace(/(\d),(\d)/g, "$1__DEC__$2")
         .replace(/\bcaf[eé]\s+con\s+leche\b/gi, "cafe__CON__leche")
         .replace(/\bt[eé]\s+con\s+leche\b/gi, "te__CON__leche")
         .replace(/\bmate\s+con\s+leche\b/gi, "mate__CON__leche")
@@ -11247,12 +11254,57 @@
 
       return protectedText
         .split(/\s*(?:\+|\band\b|\by\b|\be\b|\bcon\b|\bacompa[ñn]ado\s+de\b|\bm[aá]s\b|,|;|\/)\s*/i)
-        .map(s => s.replace(/__CON__/g, " con ").replace(/__Y__/g, " y ").trim())
+        .map(s => s
+          .replace(/__FRAC__/g, "/")
+          .replace(/__DEC__/g, ",")
+          .replace(/__CON__/g, " con ")
+          .replace(/__Y__/g, " y ")
+          .replace(/\s+/g, " ")
+          .trim())
         .filter(Boolean);
     }
 
+    function expandFoodFractions(rawStr) {
+      return String(rawStr || "")
+        .toLowerCase()
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .replace(/½/g, " 1/2 ")
+        .replace(/¼/g, " 1/4 ")
+        .replace(/¾/g, " 3/4 ")
+        .replace(/⅓/g, " 1/3 ")
+        .replace(/⅔/g, " 2/3 ")
+        // Números mixtos primero (ej: "1 1/2 banana" -> "1.5 banana")
+        .replace(/\b(\d+)\s+(\d+)\s*\/\s*(\d+)\b/g, (m, whole, num, den) => {
+          const d = Number(den);
+          if (!d || d > 16) return m;
+          const v = Number(whole) + (Number(num) / d);
+          return String(Math.round(v * 1000) / 1000);
+        })
+        // Fracciones simples (ej: "1/2 palta" -> "0.5 palta", "1/4 taza" -> "0.25 taza", "3/4 kg" -> "0.75 kg")
+        .replace(/\b(\d+)\s*\/\s*(\d+)\b/g, (m, num, den) => {
+          const d = Number(den);
+          const n = Number(num);
+          if (!d || d > 16 || n <= 0) return m;
+          const v = n / d;
+          return String(Math.round(v * 1000) / 1000);
+        })
+        .replace(/(\d),(\d)/g, "$1.$2")
+        .replace(/\s+/g, " ")
+        .trim();
+    }
+
+    function formatPrettyQty(n) {
+      if (Math.abs(n - 0.25) < 0.01) return "1/4";
+      if (Math.abs(n - 0.5) < 0.01) return "1/2";
+      if (Math.abs(n - 0.75) < 0.01) return "3/4";
+      if (Math.abs(n - 0.333) < 0.02) return "1/3";
+      if (Math.abs(n - 0.667) < 0.02) return "2/3";
+      return String(Math.round(n * 100) / 100);
+    }
+
     function computePortionFromEntry(seg, entry) {
-      const s = seg.toLowerCase();
+      const s = expandFoodFractions(seg);
       const normS = normalizeFoodText(seg);
       const baseG = entry.isUnit ? (entry.unitG || 100) : 100;
       let mult = entry.defaultMult || 1;
@@ -11262,56 +11314,66 @@
 
       const wordNums = {
         "media docena": 6, docena: 12,
+        "tres cuartos": 0.75,
         "un cuarto": 0.25, cuarto: 0.25,
+        "un tercio": 0.333,
         media: 0.5, medio: 0.5,
         un: 1, una: 1, uno: 1,
         dos: 2, tres: 3, cuatro: 4, cinco: 5,
         seis: 6, siete: 7, ocho: 8, nueve: 9, diez: 10
       };
 
-      const mGrams = s.match(/(\d+(?:[.,]\d+)?)\s*(?:g|gr|grs|gramos)\b/i);
-      const mKg = s.match(/(\d+(?:[.,]\d+)?)\s*(?:kg|kilo|kilos)\b/i);
-      const mMl = s.match(/(\d+(?:[.,]\d+)?)\s*(?:ml|cc|cm3)\b/i);
-      const mHalfFrac = s.match(/(?:^|\s)1\/2\b/);
-      const mQuarterFrac = s.match(/(?:^|\s)1\/4\b/);
-      const mTbsp = s.match(/(\d+(?:[.,]\d+)?)?\s*(?:cda|cdas|cucharada|cucharadas)\b/i);
-      const mTsp = s.match(/(\d+(?:[.,]\d+)?)?\s*(?:cdita|cditas|cucharadita|cucharaditas)\b/i);
-      const mSliceCm = s.match(/(\d+(?:[.,]\d+)?)?\s*(?:rebanadas?|fetas?|rodajas?|bifes?)\s*(?:de\s*)?(\d+(?:[.,]\d+)?)\s*cm/i);
-      const mContainer = normS.match(/(\d+(?:[.,]\d+)?)?\s*\b(tazas?|vasos?|potes?|platos?|compoteras?|bowls?|punados?|bochas?|porciones?|latas?)\b/i);
-      const mSlice = s.match(/(\d+(?:[.,]\d+)?)\s*(?:rebanadas?|fetas?|rodajas?|bifes?|unidades?|piezas?)\b/i);
-      const mLeadNum = s.match(/(?:^|\s)(\d+(?:[.,]\d+)?)\s+/);
+      const mGrams = s.match(/(\d+(?:\.\d+)?)\s*(?:g|gr|grs|gramos)\b/i);
+      const mKg = s.match(/(\d+(?:\.\d+)?)\s*(?:kg|kilo|kilos)\b/i);
+      const mMl = s.match(/(\d+(?:\.\d+)?)\s*(?:ml|cc|cm3)\b/i);
+      const mTbsp = s.match(/(\d+(?:\.\d+)?)?\s*(?:cda|cdas|cucharada|cucharadas)\b/i);
+      const mTsp = s.match(/(\d+(?:\.\d+)?)?\s*(?:cdita|cditas|cucharadita|cucharaditas)\b/i);
+      const mSliceCm = s.match(/(\d+(?:\.\d+)?)?\s*(?:rebanadas?|fetas?|rodajas?|bifes?)\s*(?:de\s*)?(\d+(?:\.\d+)?)\s*cm/i);
+      const mContainer = s.match(/(\d+(?:\.\d+)?)?\s*\b(tazas?|vasos?|potes?|platos?|compoteras?|bowls?|punados?|bochas?|porciones?|latas?)\b/i);
+      const mSlice = s.match(/(\d+(?:\.\d+)?)\s*(?:rebanadas?|fetas?|rodajas?|bifes?|unidades?|piezas?)\b/i);
+      const mLeadNum = s.match(/(?:^|\s)(\d+(?:\.\d+)?)\s+/);
 
       if (mGrams) {
-        const g = parseFloat(mGrams[1].replace(",", "."));
+        const g = parseFloat(mGrams[1]);
         mult = g / baseG;
         qtyLabel = `${Math.round(g)}g`;
       } else if (mKg) {
-        const g = parseFloat(mKg[1].replace(",", ".")) * 1000;
+        const g = parseFloat(mKg[1]) * 1000;
         mult = g / baseG;
         qtyLabel = `${Math.round(g)}g`;
       } else if (mMl) {
-        const ml = parseFloat(mMl[1].replace(",", "."));
+        const ml = parseFloat(mMl[1]);
         mult = ml / baseG;
         qtyLabel = `${Math.round(ml)}ml`;
       } else if (mSliceCm && entry.sliceCmG) {
-        const count = mSliceCm[1] ? parseFloat(mSliceCm[1].replace(",", ".")) : 1;
-        const cm = parseFloat(mSliceCm[2].replace(",", "."));
+        const count = mSliceCm[1] ? parseFloat(mSliceCm[1]) : 1;
+        const cm = parseFloat(mSliceCm[2]);
         const totalG = count * cm * entry.sliceCmG;
         mult = totalG / baseG;
-        qtyLabel = `${Math.round(count)} reb. de ${cm}cm (~${Math.round(totalG)}g)`;
+        qtyLabel = `${formatPrettyQty(count)} reb. de ${cm}cm (~${Math.round(totalG)}g)`;
       } else if (mTbsp) {
-        const count = mTbsp[1] ? parseFloat(mTbsp[1].replace(",", ".")) : 1;
+        let count = mTbsp[1] ? parseFloat(mTbsp[1]) : 1;
+        if (!mTbsp[1]) {
+          for (const [w, val] of Object.entries(wordNums)) {
+            if (new RegExp(`(?:^|\\s)${w}(?:\\s|$)`).test(normS)) { count = val; break; }
+          }
+        }
         const tbspG = baseG <= 35 ? baseG : 15;
         const totalG = count * tbspG;
         mult = totalG / baseG;
-        qtyLabel = `${count} cda (~${Math.round(totalG)}g)`;
+        qtyLabel = `${formatPrettyQty(count)} cda (~${Math.round(totalG)}g)`;
       } else if (mTsp) {
-        const count = mTsp[1] ? parseFloat(mTsp[1].replace(",", ".")) : 1;
+        let count = mTsp[1] ? parseFloat(mTsp[1]) : 1;
+        if (!mTsp[1]) {
+          for (const [w, val] of Object.entries(wordNums)) {
+            if (new RegExp(`(?:^|\\s)${w}(?:\\s|$)`).test(normS)) { count = val; break; }
+          }
+        }
         const totalG = count * 5;
         mult = totalG / baseG;
-        qtyLabel = `${count} cdita (~${Math.round(totalG)}g)`;
+        qtyLabel = `${formatPrettyQty(count)} cdita (~${Math.round(totalG)}g)`;
       } else if (mContainer) {
-        let count = mContainer[1] ? parseFloat(mContainer[1].replace(",", ".")) : 1;
+        let count = mContainer[1] ? parseFloat(mContainer[1]) : 1;
         if (!mContainer[1]) {
           for (const [w, val] of Object.entries(wordNums)) {
             if (new RegExp(`(?:^|\\s)${w}(?:\\s|$)`).test(normS)) {
@@ -11322,49 +11384,40 @@
         }
         if (entry.isUnit) {
           mult = count;
-          qtyLabel = `${count} ${mContainer[2]} (~${Math.round(count * baseG)}g)`;
+          qtyLabel = `${formatPrettyQty(count)} ${mContainer[2]} (~${Math.round(count * baseG)}g)`;
         } else {
           const totalG = count * (entry.unitG || 150);
           mult = totalG / 100.0;
-          qtyLabel = `${count} ${mContainer[2]} (~${Math.round(totalG)}g)`;
+          qtyLabel = `${formatPrettyQty(count)} ${mContainer[2]} (~${Math.round(totalG)}g)`;
         }
       } else if (mSlice) {
-        const count = parseFloat(mSlice[1].replace(",", "."));
+        const count = parseFloat(mSlice[1]);
         if (entry.pieceG) {
           const totalG = count * entry.pieceG;
           mult = totalG / baseG;
-          qtyLabel = `${count} u. (~${Math.round(totalG)}g)`;
+          qtyLabel = `${formatPrettyQty(count)} u. (~${Math.round(totalG)}g)`;
         } else if (entry.isUnit) {
           mult = count;
-          qtyLabel = `${count} u. (~${Math.round(count * baseG)}g)`;
+          qtyLabel = `${formatPrettyQty(count)} u. (~${Math.round(count * baseG)}g)`;
         } else {
           const totalG = count * (entry.sliceCmG || 90);
           mult = totalG / 100.0;
-          qtyLabel = `${count} porciones (~${Math.round(totalG)}g)`;
+          qtyLabel = `${formatPrettyQty(count)} porciones (~${Math.round(totalG)}g)`;
         }
-      } else if (mHalfFrac || mQuarterFrac) {
-        const val = mHalfFrac ? 0.5 : 0.25;
-        if (entry.isUnit) {
-          mult = val;
-          qtyLabel = `${mHalfFrac ? "1/2" : "1/4"} u. (~${Math.round(val * baseG)}g)`;
-        } else {
-          const totalG = val * (entry.unitG || 140);
-          mult = totalG / 100.0;
-          qtyLabel = `${mHalfFrac ? "1/2" : "1/4"} porción (~${Math.round(totalG)}g)`;
-        }
-      } else if (mLeadNum) {
-        const count = parseFloat(mLeadNum[1].replace(",", "."));
-        if (entry.pieceG) {
+      } else if (mLeadNum && parseFloat(mLeadNum[1]) > 0) {
+        const count = parseFloat(mLeadNum[1]);
+        const pretty = formatPrettyQty(count);
+        if (entry.pieceG && count >= 1) {
           const totalG = count * entry.pieceG;
           mult = totalG / baseG;
-          qtyLabel = `${count} u. (~${Math.round(totalG)}g)`;
+          qtyLabel = `${pretty} u. (~${Math.round(totalG)}g)`;
         } else if (entry.isUnit) {
           mult = count;
-          qtyLabel = `${count} u. (~${Math.round(count * baseG)}g)`;
+          qtyLabel = `${pretty} u. (~${Math.round(count * baseG)}g)`;
         } else {
           const totalG = count * (entry.unitG || 140);
           mult = totalG / 100.0;
-          qtyLabel = `${count} u. (~${Math.round(totalG)}g)`;
+          qtyLabel = `${pretty} ${count < 1 ? "porción" : "u."} (~${Math.round(totalG)}g)`;
         }
       } else {
         let matchedWordNum = null;
@@ -11375,17 +11428,18 @@
           }
         }
         if (matchedWordNum !== null) {
+          const pretty = formatPrettyQty(matchedWordNum);
           if (entry.pieceG && matchedWordNum >= 2) {
             const totalG = matchedWordNum * entry.pieceG;
             mult = totalG / baseG;
-            qtyLabel = `${matchedWordNum} u. (~${Math.round(totalG)}g)`;
+            qtyLabel = `${pretty} u. (~${Math.round(totalG)}g)`;
           } else if (entry.isUnit) {
             mult = matchedWordNum;
-            qtyLabel = `${matchedWordNum} u. (~${Math.round(matchedWordNum * baseG)}g)`;
+            qtyLabel = `${pretty} u. (~${Math.round(matchedWordNum * baseG)}g)`;
           } else {
             const totalG = matchedWordNum * (entry.unitG || 140);
             mult = totalG / 100.0;
-            qtyLabel = `${matchedWordNum} porción (~${Math.round(totalG)}g)`;
+            qtyLabel = `${pretty} porción (~${Math.round(totalG)}g)`;
           }
         } else if (!entry.isUnit) {
           const g = entry.unitG || 140;
