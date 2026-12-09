@@ -24052,6 +24052,45 @@ Respondé en español rioplatense ("vos"), en 2 a 3 oraciones cortas y contunden
         const snackPool = sortPoolByLearnedHistory(rawSnackPool, insights.dishStats);
         const meriendaPool = moodPoolObj ? snackPool.concat(bfPool) : bfPool.concat(snackPool);
 
+        // Priorizar platos para HOY según brechas de micros y alertas de sodio/azúcar
+        const todayMicroStatus = typeof window.computeDayMicronutrientsStatus === "function"
+          ? window.computeDayMicronutrientsStatus(todayStr(), [])
+          : null;
+        function sortPoolForTodayMicros(pool) {
+          if (!todayMicroStatus || todayMicroStatus.eatenCount <= 0 || typeof window.estimateMealMicros !== "function") {
+            return pool;
+          }
+          const topGapKeys = todayMicroStatus.gaps.slice(0, 3).map(g => g.key);
+          const highSodium = todayMicroStatus.limitAlerts.some(a => a.key === "sodium");
+          const highSugar = todayMicroStatus.limitAlerts.some(a => a.key === "sugar");
+          if (!topGapKeys.length && !highSodium && !highSugar) return pool;
+
+          return [...pool].sort((a, b) => {
+            const scoreDish = (d) => {
+              const est = window.estimateMealMicros({
+                name: d.title || d.name || "",
+                kcal: d.baseKcal || 350,
+                p: d.baseP || 25,
+                c: d.baseC || 30,
+                f: d.baseF || 10
+              });
+              let sc = 0;
+              for (const k of topGapKeys) {
+                const t = todayMicroStatus.targets[k] || 100;
+                sc += Math.min(1, (Number(est[k]) || 0) / t) * 40;
+              }
+              if (highSodium && est.sodium > 480) sc -= 22;
+              if (highSugar && est.sugar > 12) sc -= 18;
+              return sc;
+            };
+            return scoreDish(b) - scoreDish(a);
+          });
+        }
+        const todayBfPool = sortPoolForTodayMicros(bfPool);
+        const todayMainPool = sortPoolForTodayMicros(mainPool);
+        const todaySnackPool = sortPoolForTodayMicros(snackPool);
+        const todayMeriendaPool = sortPoolForTodayMicros(meriendaPool);
+
         // Distribución porcentual óptima según cantidad de comidas del usuario
         let slotShares = [];
         if (mealsCount === 3) {
@@ -24099,12 +24138,15 @@ Respondé en español rioplatense ("vos"), en 2 a 3 oraciones cortas y contunden
           for (let sIdx = 0; sIdx < slotShares.length; sIdx++) {
             const slot = slotShares[sIdx];
             const varOffset = Number(sugMenuState.variantOffsets[`${dIdx}_${slot.key}`]) || 0;
+            const activeSlotPool = isToday
+              ? (slot.pool === mainPool ? todayMainPool : (slot.pool === bfPool ? todayBfPool : (slot.pool === snackPool ? todaySnackPool : todayMeriendaPool)))
+              : slot.pool;
             const poolIdx = moodPoolObj
-              ? (varOffset + (slot.offsetBase || 0)) % slot.pool.length
+              ? (varOffset + (slot.offsetBase || 0)) % activeSlotPool.length
               : (slot.isMain
-                  ? (dIdx * 2 + (slot.offsetBase || 0) + varOffset) % slot.pool.length
-                  : (dIdx + sIdx + varOffset) % slot.pool.length);
-            const rawDish = slot.pool[poolIdx];
+                  ? (dIdx * 2 + (slot.offsetBase || 0) + varOffset) % activeSlotPool.length
+                  : (dIdx + sIdx + varOffset) % activeSlotPool.length);
+            const rawDish = activeSlotPool[poolIdx];
             const fullSlotKcal = Math.round(targets.targetKcal * slot.share);
             const fullScaled = scaleDishToTarget(rawDish, fullSlotKcal);
             fullDayMeals.push({
@@ -24653,6 +24695,106 @@ Respondé en español rioplatense ("vos"), en 2 a 3 oraciones cortas y contunden
               </div>
             ` : ""}
 
+            ${activeDay.isToday && activeDay.eatenKcal > 0 ? (() => {
+              const mStatus = typeof window.computeDayMicronutrientsStatus === "function"
+                ? window.computeDayMicronutrientsStatus(activeDay.dateStr, activeDay.meals)
+                : null;
+              if (!mStatus) return "";
+
+              const remKcal = Number(activeDay.remainingKcal) || 0;
+              const isVegan = mStatus.diet === "vegan";
+              const isVeg = isVegan || mStatus.diet === "vegetarian";
+              const noLactose = isVegan || mStatus.conds.includes("lactose") || mStatus.allergies.some(a => /lact|leche|queso/.test(a));
+              const isDiabetic = mStatus.conds.includes("diabetes");
+              const tightBudget = remKcal <= 220;
+
+              const BOOSTER_CATALOG = [
+                // Vitamina C
+                { id: "mb_morron", targets: ["vitC", "fiber", "potassium"], emoji: "🫑", name: "1/2 morrón rojo crudo (60g)", kcal: 18, p: 0.6, c: 3.6, f: 0.2, badge: "+75mg Vit. C • +1.3g fibra", micros: { fiber: 1.3, sodium: 2, sugar: 2.5, magnesium: 7, potassium: 126, calcium: 4, iron: 0.3, vitC: 75, vitD: 0 } },
+                { id: "mb_frutillas", targets: ["vitC", "fiber", "potassium"], emoji: "🍓", name: "80g frutillas frescas", kcal: 26, p: 0.5, c: 6.1, f: 0.2, badge: "+47mg Vit. C • +1.6g fibra", micros: { fiber: 1.6, sodium: 1, sugar: 3.9, magnesium: 10, potassium: 122, calcium: 13, iron: 0.3, vitC: 47, vitD: 0 } },
+                { id: "mb_kiwi", targets: ["vitC", "fiber", "potassium"], emoji: "🥝", name: "1 kiwi mediano (85g)", kcal: 52, p: 1.0, c: 12.5, f: 0.4, skipDiabetes: true, badge: "+64mg Vit. C • +2.5g fibra", micros: { fiber: 2.5, sodium: 3, sugar: 7.6, magnesium: 14, potassium: 265, calcium: 29, iron: 0.3, vitC: 64, vitD: 0 } },
+                { id: "mb_limon", targets: ["vitC"], emoji: "🍋", name: "Jugo de 1/2 limón + perejil fresco", kcal: 8, p: 0.3, c: 2.0, f: 0, badge: "+28mg Vit. C • absorbe hierro", micros: { fiber: 0.3, sodium: 4, sugar: 0.6, magnesium: 5, potassium: 60, calcium: 12, iron: 0.5, vitC: 28, vitD: 0 } },
+                // Magnesio
+                { id: "mb_cacao", targets: ["magnesium", "fiber", "iron"], emoji: "🍫", name: "10g cacao amargo 100% (en yogur/leche)", kcal: 25, p: 2.0, c: 5.5, f: 1.4, badge: "+50mg Mg • +3.3g fibra • +1.4mg Fe", micros: { fiber: 3.3, sodium: 2, sugar: 0.2, magnesium: 50, potassium: 152, calcium: 13, iron: 1.4, vitC: 0, vitD: 0 } },
+                { id: "mb_espinaca", targets: ["magnesium", "potassium", "iron", "vitC", "fiber"], emoji: "🥬", name: "80g espinaca / acelga salteada o fresca", kcal: 19, p: 2.3, c: 2.9, f: 0.3, badge: "+63mg Mg • +445mg K • +2.2mg Fe", micros: { fiber: 1.8, sodium: 63, sugar: 0.3, magnesium: 63, potassium: 445, calcium: 79, iron: 2.2, vitC: 22, vitD: 0 } },
+                { id: "mb_chia", targets: ["fiber", "magnesium", "calcium"], emoji: "🌱", name: "1 cda semillas de chía (12g)", kcal: 58, p: 2.0, c: 5.0, f: 3.7, badge: "+4.1g fibra • +40mg Mg • +76mg Ca", micros: { fiber: 4.1, sodium: 2, sugar: 0, magnesium: 40, potassium: 49, calcium: 76, iron: 0.9, vitC: 0, vitD: 0 } },
+                { id: "mb_zapallo", targets: ["magnesium", "iron"], emoji: "🎃", name: "15g semillas de zapallo tostadas", kcal: 84, p: 4.5, c: 1.6, f: 7.3, maxTight: false, badge: "+82mg Mg • +1.3mg Fe", micros: { fiber: 0.9, sodium: 3, sugar: 0.2, magnesium: 82, potassium: 121, calcium: 7, iron: 1.3, vitC: 0, vitD: 0 } },
+                // Fibra & Potasio
+                { id: "mb_brocoli", targets: ["fiber", "vitC", "potassium", "calcium"], emoji: "🥦", name: "120g brócoli al vapor con limón", kcal: 41, p: 3.4, c: 8.0, f: 0.4, badge: "+3.1g fibra • +95mg Vit. C • +380mg K", micros: { fiber: 3.1, sodium: 40, sugar: 2.0, magnesium: 25, potassium: 380, calcium: 56, iron: 0.9, vitC: 95, vitD: 0 } },
+                { id: "mb_tomate", targets: ["potassium", "vitC", "fiber"], emoji: "🍅", name: "1 tomate mediano con orégano (130g)", kcal: 24, p: 1.1, c: 5.1, f: 0.3, badge: "+308mg K • +18mg Vit. C • +1.6g fibra", micros: { fiber: 1.6, sodium: 7, sugar: 3.4, magnesium: 14, potassium: 308, calcium: 13, iron: 0.4, vitC: 18, vitD: 0 } },
+                // Calcio
+                { id: "mb_yogur", targets: ["calcium", "potassium"], emoji: "🥣", name: "150g yogur natural descremado", kcal: 84, p: 7.5, c: 9.0, f: 1.5, needsDairy: true, badge: "+220mg Calcio • +280mg K", micros: { fiber: 0, sodium: 90, sugar: 6.5, magnesium: 18, potassium: 280, calcium: 220, iron: 0.1, vitC: 0, vitD: 0 } },
+                // Hierro
+                { id: "mb_lentejas", targets: ["iron", "fiber", "magnesium", "potassium"], emoji: "🫘", name: "80g lentejas cocidas con chorrito de limón", kcal: 93, p: 7.2, c: 16.0, f: 0.3, maxTight: false, badge: "+2.7mg Fe • +6.3g fibra • +29mg Mg", micros: { fiber: 6.3, sodium: 4, sugar: 1.4, magnesium: 29, potassium: 295, calcium: 15, iron: 2.7, vitC: 12, vitD: 0 } },
+                // Vitamina D
+                { id: "mb_sol", targets: ["vitD"], emoji: "☀️", name: "15 min de sol (brazos/piernas)", kcal: 0, p: 0, c: 0, f: 0, isSunAction: true, badge: "+1.000 UI Vit. D • 0 kcal", micros: { fiber: 0, sodium: 0, sugar: 0, magnesium: 0, potassium: 0, calcium: 0, iron: 0, vitC: 0, vitD: 1000 } },
+                { id: "mb_huevo", targets: ["vitD", "iron"], emoji: "🥚", name: "1 huevo duro / pasado por agua", kcal: 78, p: 6.3, c: 0.6, f: 5.3, needsAnimal: true, badge: "+44 UI Vit. D • +0.9mg Fe • +6.3g P", micros: { fiber: 0, sodium: 62, sugar: 0.2, magnesium: 6, potassium: 63, calcium: 25, iron: 0.9, vitC: 0, vitD: 44 } }
+              ];
+
+              const pickedBoosters = [];
+              const usedIds = new Set();
+              const topGaps = mStatus.gaps.slice(0, 3);
+              for (const gap of topGaps) {
+                if (gap.key === "vitD" && mStatus.sunDone) continue;
+                const cand = BOOSTER_CATALOG.find(b => {
+                  if (usedIds.has(b.id)) return false;
+                  if (!b.targets.includes(gap.key)) return false;
+                  if (b.needsDairy && noLactose) return false;
+                  if (b.needsAnimal && isVeg) return false;
+                  if (b.skipDiabetes && isDiabetic) return false;
+                  if (tightBudget && b.kcal > 65) return false;
+                  return true;
+                });
+                if (cand) {
+                  usedIds.add(cand.id);
+                  pickedBoosters.push(cand);
+                }
+              }
+              window._michuSuggestedMicroBoosters = pickedBoosters;
+
+              if (topGaps.length === 0 && mStatus.limitAlerts.length === 0) {
+                return `
+                  <div style="background:var(--bg-card);border:1px solid rgba(14,159,119,0.35);border-radius:11px;padding:8px 11px;font-size:0.75rem;color:var(--accent);font-weight:700;">
+                    🧬 ¡Excelente! Con lo de hoy + este menú tus 9 micronutrientes quedan muy bien cubiertos.
+                  </div>
+                `;
+              }
+
+              const gapPillsHtml = topGaps.map(g =>
+                `<span style="font-size:0.69rem;padding:2px 7px;border-radius:999px;background:var(--bg-elev);border:1px solid var(--border);font-weight:700;color:var(--text);">${g.icon} ${g.name} <strong>${g.pct}%</strong></span>`
+              ).join("");
+
+              const limitHtml = mStatus.limitAlerts.map(al => {
+                const msg = al.key === "sodium"
+                  ? `🧂 <strong>Sodio hoy al ${al.pct}% (${al.val.toLocaleString("es-AR")}/${al.target.toLocaleString("es-AR")} mg):</strong> evitá fiambres, caldos o quesos duros en esta comida; usá limón, pimienta y hierbas.`
+                  : `🍬 <strong>Azúcares hoy al ${al.pct}% (${al.val}/${al.target} g):</strong> priorizá agregados sin azúcar (cacao amargo, semillas, verduras o frutillas).`;
+                return `<div style="font-size:0.73rem;color:${al.over ? "var(--danger)" : "var(--warn)"};background:var(--bg);border:1px solid ${al.over ? "rgba(239,68,68,0.35)" : "rgba(245,158,11,0.35)"};border-radius:9px;padding:6px 9px;">${msg}</div>`;
+              }).join("");
+
+              const boostersHtml = pickedBoosters.map((b, idx) => `
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;background:var(--bg);border:1px solid var(--border);border-radius:9px;padding:6px 9px;">
+                  <div style="min-width:0;">
+                    <div style="font-size:0.77rem;font-weight:800;color:var(--text);">${b.emoji} ${escapeHtml(b.name)} <span style="font-weight:600;color:var(--text-muted);">(${b.kcal} kcal)</span></div>
+                    <div style="font-size:0.7rem;color:var(--accent);font-weight:700;">${b.badge}</div>
+                  </div>
+                  <button type="button" class="btn btn-sm" data-add-micro-booster="${idx}" style="padding:3px 9px;font-size:0.71rem;font-weight:800;flex-shrink:0;border-color:var(--accent);color:var(--accent);">
+                    ${b.isSunAction ? "☀️ Marcar sol" : "+ Sumar"}
+                  </button>
+                </div>
+              `).join("");
+
+              return `
+                <div style="background:var(--bg-card);border:1px solid rgba(99,102,241,0.35);border-radius:11px;padding:9px 11px;display:flex;flex-direction:column;gap:7px;">
+                  <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">
+                    <strong style="font-size:0.79rem;color:var(--text);">🧬 Para completar tus micros hoy ${tightBudget ? `<small style="color:var(--accent);">(agregados livianos)</small>` : ""}</strong>
+                    <div style="display:flex;gap:4px;flex-wrap:wrap;">${gapPillsHtml}</div>
+                  </div>
+                  ${limitHtml}
+                  ${boostersHtml ? `<div style="display:flex;flex-direction:column;gap:5px;">${boostersHtml}</div>` : ""}
+                </div>
+              `;
+            })() : ""}
+
             ${activeDay.meals.length === 0 ? `
               <div style="background:var(--bg-card);border:1.5px solid var(--accent);border-radius:12px;padding:14px;text-align:center;font-size:0.84rem;">
                 🎉 <strong>¡Ya completaste tu meta calórica de hoy (${activeDay.eatenKcal} / ${activeDay.effectiveTargetKcal} kcal)!</strong>
@@ -24790,6 +24932,41 @@ Respondé en español rioplatense ("vos"), en 2 a 3 oraciones cortas y contunden
         root.querySelectorAll("[data-sug-day]").forEach(btn => {
           btn.addEventListener("click", () => {
             sugMenuState.activeDayIdx = Number(btn.getAttribute("data-sug-day")) || 0;
+            renderSuggestedMenuModal();
+          });
+        });
+
+        root.querySelectorAll("[data-add-micro-booster]").forEach(btn => {
+          btn.addEventListener("click", () => {
+            const idx = Number(btn.getAttribute("data-add-micro-booster"));
+            const b = (window._michuSuggestedMicroBoosters || [])[idx];
+            if (!b) return;
+            const todayKey = activeDay.dateStr || todayStr();
+            if (b.isSunAction) {
+              const dRec = ensureDayRecord(todayKey);
+              dRec.vitD = {
+                done: true,
+                minutes: 15,
+                uiEst: 1000,
+                updatedAt: Date.now()
+              };
+              saveToServer();
+              renderAll();
+              renderSuggestedMenuModal();
+              setRaccoonSpeech(`"☀️ ¡Genial! Registré tus 15 min de sol (+1.000 UI Vitamina D a 0 kcal) 🐱✨."`);
+              return;
+            }
+            const targetSlot = (activeDay.meals && activeDay.meals[0] && activeDay.meals[0].slotKey) || "snack";
+            addFoodItemToDay(todayKey, {
+              mealType: targetSlot,
+              name: b.name,
+              kcal: b.kcal,
+              p: b.p,
+              c: b.c,
+              f: b.f,
+              emoji: b.emoji,
+              micros: b.micros
+            });
             renderSuggestedMenuModal();
           });
         });
@@ -29338,6 +29515,123 @@ Respondé en español rioplatense ("vos"), en 2 a 3 oraciones cortas y contunden
           return r;
         };
       }
+      window.estimateMealMicros = estimateMealMicros;
+      window.computeDayMicronutrientsStatus = function (dateKey, extraMeals = []) {
+        const p = (appData && appData.profile) || {};
+        const isFemale = p.sex === "female";
+        const conds = Array.isArray(p.healthConditions) ? p.healthConditions : [];
+        const diet = String(p.dietType || "").toLowerCase();
+        const allergies = Array.isArray(p.allergies) ? p.allergies.map(a => String(a).toLowerCase()) : [];
+        const day = ensureDayRecord(dateKey || todayStr());
+        const eaten = (day.meals || []).filter(m => isMealConsumed(m));
+
+        const sum = { fiber: 0, sodium: 0, sugar: 0, magnesium: 0, potassium: 0, calcium: 0, iron: 0, vitC: 0, vitDFood: 0 };
+        eaten.forEach(m => {
+          const est = estimateMealMicros(m);
+          sum.fiber += est.fiber;
+          sum.sodium += est.sodium;
+          sum.sugar += est.sugar;
+          sum.magnesium += est.magnesium;
+          sum.potassium += est.potassium;
+          sum.calcium += est.calcium;
+          sum.iron += est.iron;
+          sum.vitC += est.vitC;
+          sum.vitDFood += est.vitD;
+        });
+
+        const proj = { ...sum };
+        (Array.isArray(extraMeals) ? extraMeals : []).forEach(em => {
+          if (!em) return;
+          const est = estimateMealMicros({
+            name: em.title || em.name || "",
+            kcal: em.kcal || 0,
+            p: em.p || 0,
+            c: em.c || 0,
+            f: em.f || 0,
+            micros: em.micros
+          });
+          proj.fiber += est.fiber;
+          proj.sodium += est.sodium;
+          proj.sugar += est.sugar;
+          proj.magnesium += est.magnesium;
+          proj.potassium += est.potassium;
+          proj.calcium += est.calcium;
+          proj.iron += est.iron;
+          proj.vitC += est.vitC;
+          proj.vitDFood += est.vitD;
+        });
+
+        const sunUi = (day.vitD && day.vitD.done) ? (Number(day.vitD.uiEst) || 1000) : 0;
+        const vitDNow = Math.round(sum.vitDFood + sunUi);
+        const vitDProj = Math.round(proj.vitDFood + sunUi);
+
+        const targets = {
+          fiber: conds.includes("diabetes") ? 32 : (isFemale ? 25 : 30),
+          sodium: conds.includes("hypertension") ? 1500 : 2300,
+          sugar: conds.includes("diabetes") ? 20 : (isFemale ? 25 : 30),
+          magnesium: isFemale ? 320 : 400,
+          potassium: isFemale ? 2600 : 3400,
+          calcium: 1000,
+          iron: isFemale ? 18 : 8,
+          vitC: isFemale ? 75 : 90,
+          vitD: 800
+        };
+
+        const prioritySet = new Set();
+        if (conds.includes("diabetes")) { prioritySet.add("fiber"); prioritySet.add("sugar"); prioritySet.add("magnesium"); }
+        if (conds.includes("hypertension")) { prioritySet.add("sodium"); prioritySet.add("potassium"); }
+        if (conds.includes("cholesterol")) { prioritySet.add("fiber"); }
+        if (conds.includes("lactose") || diet === "vegan") { prioritySet.add("calcium"); prioritySet.add("iron"); prioritySet.add("vitC"); }
+        if (diet === "vegetarian" || isFemale) { prioritySet.add("iron"); prioritySet.add("vitC"); }
+
+        const metaMap = [
+          { key: "vitC", icon: "🍊", name: "Vit. C", unit: "mg", val: Math.round(sum.vitC), projVal: Math.round(proj.vitC), target: targets.vitC },
+          { key: "magnesium", icon: "⚡", name: "Magnesio", unit: "mg", val: Math.round(sum.magnesium), projVal: Math.round(proj.magnesium), target: targets.magnesium },
+          { key: "fiber", icon: "🌿", name: "Fibra", unit: "g", val: Math.round(sum.fiber * 10) / 10, projVal: Math.round(proj.fiber * 10) / 10, target: targets.fiber },
+          { key: "potassium", icon: "🍌", name: "Potasio", unit: "mg", val: Math.round(sum.potassium), projVal: Math.round(proj.potassium), target: targets.potassium },
+          { key: "calcium", icon: "🦴", name: "Calcio", unit: "mg", val: Math.round(sum.calcium), projVal: Math.round(proj.calcium), target: targets.calcium },
+          { key: "iron", icon: "🩸", name: "Hierro", unit: "mg", val: Math.round(sum.iron * 10) / 10, projVal: Math.round(proj.iron * 10) / 10, target: targets.iron },
+          { key: "vitD", icon: "☀️", name: "Vit. D", unit: "UI", val: vitDNow, projVal: vitDProj, target: targets.vitD }
+        ];
+
+        const gaps = metaMap
+          .map(it => ({
+            ...it,
+            pct: Math.round((it.val / Math.max(1, it.target)) * 100),
+            projPct: Math.round((it.projVal / Math.max(1, it.target)) * 100),
+            rem: Math.max(0, Math.round((it.target - it.val) * 10) / 10),
+            isPriority: prioritySet.has(it.key)
+          }))
+          .filter(it => it.projPct < 70)
+          .sort((a, b) => {
+            if (a.isPriority !== b.isPriority) return a.isPriority ? -1 : 1;
+            return a.projPct - b.projPct;
+          });
+
+        const limitAlerts = [];
+        const sodPct = Math.round((sum.sodium / targets.sodium) * 100);
+        if (sodPct >= 78) {
+          limitAlerts.push({ key: "sodium", icon: "🧂", name: "Sodio", val: Math.round(sum.sodium), target: targets.sodium, unit: "mg", pct: sodPct, over: sodPct > 100 });
+        }
+        const sugPct = Math.round((sum.sugar / targets.sugar) * 100);
+        if (sugPct >= 78) {
+          limitAlerts.push({ key: "sugar", icon: "🍬", name: "Azúcares", val: Math.round(sum.sugar * 10) / 10, target: targets.sugar, unit: "g", pct: sugPct, over: sugPct > 100 });
+        }
+
+        return {
+          eatenCount: eaten.length,
+          sunDone: Boolean(day.vitD && day.vitD.done),
+          sum: { ...sum, vitD: vitDNow },
+          projected: { ...proj, vitD: vitDProj },
+          targets,
+          gaps,
+          limitAlerts,
+          isFemale,
+          conds,
+          diet,
+          allergies
+        };
+      };
       window.renderMicronutrientsPanel = renderMicronutrientsPanel;
     })();
 
