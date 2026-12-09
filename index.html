@@ -23818,9 +23818,9 @@ Respondé en español rioplatense ("vos"), en 2 a 3 oraciones cortas y contunden
           },
           // Vegetales, frutas, grasas y antojos
           {
-            id: "ensalada", cat: "veg", re: /\b(ensalada|tomate|lechuga|cherry|pepino|apio|repollo)/,
+            id: "ensalada", cat: "veg", re: /\b(ensalada|tomate|lechuga|cherry|pepino|apio|repollo|limon|perejil)/,
             variants: [
-              { name: "ensalada fresca de tomate, lechuga y cebolla", emoji: "🥗", kcal: 45, p: 1.8, c: 8, f: 0.4, shop: { "Tomate, Lechuga y Cebolla": { qty: 180, unit: "g" } } }
+              { name: "ensalada fresca de tomate, lechuga y cebolla con limón", emoji: "🥗", kcal: 45, p: 1.8, c: 8, f: 0.4, shop: { "Tomate, Lechuga y Cebolla": { qty: 180, unit: "g" } } }
             ]
           },
           {
@@ -23854,9 +23854,9 @@ Respondé en español rioplatense ("vos"), en 2 a 3 oraciones cortas y contunden
             ]
           },
           {
-            id: "frutos_secos", cat: "fat", re: /\b(almendra|nuez|nueces|mani|pasta de mani|castana|avellana|frutos secos|semilla)/,
+            id: "frutos_secos", cat: "fat", re: /\b(almendra|nuez|nueces|mani|pasta de mani|castana|avellana|frutos secos|semilla|chia|lino)/,
             variants: [
-              { name: "18g pasta de maní / frutos secos", emoji: "🥜", kcal: 108, p: 4.2, c: 3.5, f: 9.2, shop: { "Frutos secos / Pasta de maní": { qty: 18, unit: "g" } } }
+              { name: /chia|lino|semilla/.test(norm) ? "1 cda semillas de chía / zapallo (12g)" : "18g pasta de maní / frutos secos", emoji: /chia|lino|semilla/.test(norm) ? "🌱" : "🥜", kcal: /chia|lino|semilla/.test(norm) ? 60 : 108, p: /chia|lino|semilla/.test(norm) ? 2.4 : 4.2, c: 4.5, f: /chia|lino|semilla/.test(norm) ? 4.0 : 9.2, shop: { "Frutos secos / Semillas": { qty: 15, unit: "g" } } }
             ]
           },
           {
@@ -24710,25 +24710,25 @@ Respondé en español rioplatense ("vos"), en 2 a 3 oraciones cortas y contunden
 
               const BOOSTER_CATALOG = [
                 // Vitamina C
-                { id: "mb_morron", targets: ["vitC", "fiber", "potassium"], emoji: "🫑", name: "1/2 morrón rojo crudo (60g)", kcal: 18, p: 0.6, c: 3.6, f: 0.2, badge: "+75mg Vit. C • +1.3g fibra", micros: { fiber: 1.3, sodium: 2, sugar: 2.5, magnesium: 7, potassium: 126, calcium: 4, iron: 0.3, vitC: 75, vitD: 0 } },
-                { id: "mb_frutillas", targets: ["vitC", "fiber", "potassium"], emoji: "🍓", name: "80g frutillas frescas", kcal: 26, p: 0.5, c: 6.1, f: 0.2, badge: "+47mg Vit. C • +1.6g fibra", micros: { fiber: 1.6, sodium: 1, sugar: 3.9, magnesium: 10, potassium: 122, calcium: 13, iron: 0.3, vitC: 47, vitD: 0 } },
-                { id: "mb_kiwi", targets: ["vitC", "fiber", "potassium"], emoji: "🥝", name: "1 kiwi mediano (85g)", kcal: 52, p: 1.0, c: 12.5, f: 0.4, skipDiabetes: true, badge: "+64mg Vit. C • +2.5g fibra", micros: { fiber: 2.5, sodium: 3, sugar: 7.6, magnesium: 14, potassium: 265, calcium: 29, iron: 0.3, vitC: 64, vitD: 0 } },
-                { id: "mb_limon", targets: ["vitC"], emoji: "🍋", name: "Jugo de 1/2 limón + perejil fresco", kcal: 8, p: 0.3, c: 2.0, f: 0, badge: "+28mg Vit. C • absorbe hierro", micros: { fiber: 0.3, sodium: 4, sugar: 0.6, magnesium: 5, potassium: 60, calcium: 12, iron: 0.5, vitC: 28, vitD: 0 } },
+                { id: "mb_morron", filterToken: "morrón", targets: ["vitC", "fiber", "potassium"], emoji: "🫑", name: "1/2 morrón rojo crudo (60g)", kcal: 18, p: 0.6, c: 3.6, f: 0.2, badge: "+75mg Vit. C • +1.3g fibra", micros: { fiber: 1.3, sodium: 2, sugar: 2.5, magnesium: 7, potassium: 126, calcium: 4, iron: 0.3, vitC: 75, vitD: 0 } },
+                { id: "mb_frutillas", filterToken: "frutillas", targets: ["vitC", "fiber", "potassium"], emoji: "🍓", name: "80g frutillas frescas", kcal: 26, p: 0.5, c: 6.1, f: 0.2, badge: "+47mg Vit. C • +1.6g fibra", micros: { fiber: 1.6, sodium: 1, sugar: 3.9, magnesium: 10, potassium: 122, calcium: 13, iron: 0.3, vitC: 47, vitD: 0 } },
+                { id: "mb_kiwi", filterToken: "kiwi", targets: ["vitC", "fiber", "potassium"], emoji: "🥝", name: "1 kiwi mediano (85g)", kcal: 52, p: 1.0, c: 12.5, f: 0.4, skipDiabetes: true, badge: "+64mg Vit. C • +2.5g fibra", micros: { fiber: 2.5, sodium: 3, sugar: 7.6, magnesium: 14, potassium: 265, calcium: 29, iron: 0.3, vitC: 64, vitD: 0 } },
+                { id: "mb_limon", filterToken: "limón", targets: ["vitC"], emoji: "🍋", name: "Jugo de 1/2 limón + perejil fresco", kcal: 8, p: 0.3, c: 2.0, f: 0, badge: "+28mg Vit. C • absorbe hierro", micros: { fiber: 0.3, sodium: 4, sugar: 0.6, magnesium: 5, potassium: 60, calcium: 12, iron: 0.5, vitC: 28, vitD: 0 } },
                 // Magnesio
-                { id: "mb_cacao", targets: ["magnesium", "fiber", "iron"], emoji: "🍫", name: "10g cacao amargo 100% (en yogur/leche)", kcal: 25, p: 2.0, c: 5.5, f: 1.4, badge: "+50mg Mg • +3.3g fibra • +1.4mg Fe", micros: { fiber: 3.3, sodium: 2, sugar: 0.2, magnesium: 50, potassium: 152, calcium: 13, iron: 1.4, vitC: 0, vitD: 0 } },
-                { id: "mb_espinaca", targets: ["magnesium", "potassium", "iron", "vitC", "fiber"], emoji: "🥬", name: "80g espinaca / acelga salteada o fresca", kcal: 19, p: 2.3, c: 2.9, f: 0.3, badge: "+63mg Mg • +445mg K • +2.2mg Fe", micros: { fiber: 1.8, sodium: 63, sugar: 0.3, magnesium: 63, potassium: 445, calcium: 79, iron: 2.2, vitC: 22, vitD: 0 } },
-                { id: "mb_chia", targets: ["fiber", "magnesium", "calcium"], emoji: "🌱", name: "1 cda semillas de chía (12g)", kcal: 58, p: 2.0, c: 5.0, f: 3.7, badge: "+4.1g fibra • +40mg Mg • +76mg Ca", micros: { fiber: 4.1, sodium: 2, sugar: 0, magnesium: 40, potassium: 49, calcium: 76, iron: 0.9, vitC: 0, vitD: 0 } },
-                { id: "mb_zapallo", targets: ["magnesium", "iron"], emoji: "🎃", name: "15g semillas de zapallo tostadas", kcal: 84, p: 4.5, c: 1.6, f: 7.3, maxTight: false, badge: "+82mg Mg • +1.3mg Fe", micros: { fiber: 0.9, sodium: 3, sugar: 0.2, magnesium: 82, potassium: 121, calcium: 7, iron: 1.3, vitC: 0, vitD: 0 } },
+                { id: "mb_cacao", filterToken: "cacao amargo", targets: ["magnesium", "fiber", "iron"], emoji: "🍫", name: "10g cacao amargo 100% (en yogur/leche)", kcal: 25, p: 2.0, c: 5.5, f: 1.4, badge: "+50mg Mg • +3.3g fibra • +1.4mg Fe", micros: { fiber: 3.3, sodium: 2, sugar: 0.2, magnesium: 50, potassium: 152, calcium: 13, iron: 1.4, vitC: 0, vitD: 0 } },
+                { id: "mb_espinaca", filterToken: "espinaca", targets: ["magnesium", "potassium", "iron", "vitC", "fiber"], emoji: "🥬", name: "80g espinaca / acelga salteada o fresca", kcal: 19, p: 2.3, c: 2.9, f: 0.3, badge: "+63mg Mg • +445mg K • +2.2mg Fe", micros: { fiber: 1.8, sodium: 63, sugar: 0.3, magnesium: 63, potassium: 445, calcium: 79, iron: 2.2, vitC: 22, vitD: 0 } },
+                { id: "mb_chia", filterToken: "chía", targets: ["fiber", "magnesium", "calcium"], emoji: "🌱", name: "1 cda semillas de chía (12g)", kcal: 58, p: 2.0, c: 5.0, f: 3.7, badge: "+4.1g fibra • +40mg Mg • +76mg Ca", micros: { fiber: 4.1, sodium: 2, sugar: 0, magnesium: 40, potassium: 49, calcium: 76, iron: 0.9, vitC: 0, vitD: 0 } },
+                { id: "mb_zapallo", filterToken: "semillas de zapallo", targets: ["magnesium", "iron"], emoji: "🎃", name: "15g semillas de zapallo tostadas", kcal: 84, p: 4.5, c: 1.6, f: 7.3, maxTight: false, badge: "+82mg Mg • +1.3mg Fe", micros: { fiber: 0.9, sodium: 3, sugar: 0.2, magnesium: 82, potassium: 121, calcium: 7, iron: 1.3, vitC: 0, vitD: 0 } },
                 // Fibra & Potasio
-                { id: "mb_brocoli", targets: ["fiber", "vitC", "potassium", "calcium"], emoji: "🥦", name: "120g brócoli al vapor con limón", kcal: 41, p: 3.4, c: 8.0, f: 0.4, badge: "+3.1g fibra • +95mg Vit. C • +380mg K", micros: { fiber: 3.1, sodium: 40, sugar: 2.0, magnesium: 25, potassium: 380, calcium: 56, iron: 0.9, vitC: 95, vitD: 0 } },
-                { id: "mb_tomate", targets: ["potassium", "vitC", "fiber"], emoji: "🍅", name: "1 tomate mediano con orégano (130g)", kcal: 24, p: 1.1, c: 5.1, f: 0.3, badge: "+308mg K • +18mg Vit. C • +1.6g fibra", micros: { fiber: 1.6, sodium: 7, sugar: 3.4, magnesium: 14, potassium: 308, calcium: 13, iron: 0.4, vitC: 18, vitD: 0 } },
+                { id: "mb_brocoli", filterToken: "brócoli", targets: ["fiber", "vitC", "potassium", "calcium"], emoji: "🥦", name: "120g brócoli al vapor con limón", kcal: 41, p: 3.4, c: 8.0, f: 0.4, badge: "+3.1g fibra • +95mg Vit. C • +380mg K", micros: { fiber: 3.1, sodium: 40, sugar: 2.0, magnesium: 25, potassium: 380, calcium: 56, iron: 0.9, vitC: 95, vitD: 0 } },
+                { id: "mb_tomate", filterToken: "tomate", targets: ["potassium", "vitC", "fiber"], emoji: "🍅", name: "1 tomate mediano con orégano (130g)", kcal: 24, p: 1.1, c: 5.1, f: 0.3, badge: "+308mg K • +18mg Vit. C • +1.6g fibra", micros: { fiber: 1.6, sodium: 7, sugar: 3.4, magnesium: 14, potassium: 308, calcium: 13, iron: 0.4, vitC: 18, vitD: 0 } },
                 // Calcio
-                { id: "mb_yogur", targets: ["calcium", "potassium"], emoji: "🥣", name: "150g yogur natural descremado", kcal: 84, p: 7.5, c: 9.0, f: 1.5, needsDairy: true, badge: "+220mg Calcio • +280mg K", micros: { fiber: 0, sodium: 90, sugar: 6.5, magnesium: 18, potassium: 280, calcium: 220, iron: 0.1, vitC: 0, vitD: 0 } },
+                { id: "mb_yogur", filterToken: "yogur", targets: ["calcium", "potassium"], emoji: "🥣", name: "150g yogur natural descremado", kcal: 84, p: 7.5, c: 9.0, f: 1.5, needsDairy: true, badge: "+220mg Calcio • +280mg K", micros: { fiber: 0, sodium: 90, sugar: 6.5, magnesium: 18, potassium: 280, calcium: 220, iron: 0.1, vitC: 0, vitD: 0 } },
                 // Hierro
-                { id: "mb_lentejas", targets: ["iron", "fiber", "magnesium", "potassium"], emoji: "🫘", name: "80g lentejas cocidas con chorrito de limón", kcal: 93, p: 7.2, c: 16.0, f: 0.3, maxTight: false, badge: "+2.7mg Fe • +6.3g fibra • +29mg Mg", micros: { fiber: 6.3, sodium: 4, sugar: 1.4, magnesium: 29, potassium: 295, calcium: 15, iron: 2.7, vitC: 12, vitD: 0 } },
+                { id: "mb_lentejas", filterToken: "lentejas", targets: ["iron", "fiber", "magnesium", "potassium"], emoji: "🫘", name: "80g lentejas cocidas con chorrito de limón", kcal: 93, p: 7.2, c: 16.0, f: 0.3, maxTight: false, badge: "+2.7mg Fe • +6.3g fibra • +29mg Mg", micros: { fiber: 6.3, sodium: 4, sugar: 1.4, magnesium: 29, potassium: 295, calcium: 15, iron: 2.7, vitC: 12, vitD: 0 } },
                 // Vitamina D
                 { id: "mb_sol", targets: ["vitD"], emoji: "☀️", name: "15 min de sol (brazos/piernas)", kcal: 0, p: 0, c: 0, f: 0, isSunAction: true, badge: "+1.000 UI Vit. D • 0 kcal", micros: { fiber: 0, sodium: 0, sugar: 0, magnesium: 0, potassium: 0, calcium: 0, iron: 0, vitC: 0, vitD: 1000 } },
-                { id: "mb_huevo", targets: ["vitD", "iron"], emoji: "🥚", name: "1 huevo duro / pasado por agua", kcal: 78, p: 6.3, c: 0.6, f: 5.3, needsAnimal: true, badge: "+44 UI Vit. D • +0.9mg Fe • +6.3g P", micros: { fiber: 0, sodium: 62, sugar: 0.2, magnesium: 6, potassium: 63, calcium: 25, iron: 0.9, vitC: 0, vitD: 44 } }
+                { id: "mb_huevo", filterToken: "huevo", targets: ["vitD", "iron"], emoji: "🥚", name: "1 huevo duro / pasado por agua", kcal: 78, p: 6.3, c: 0.6, f: 5.3, needsAnimal: true, badge: "+44 UI Vit. D • +0.9mg Fe • +6.3g P", micros: { fiber: 0, sodium: 62, sugar: 0.2, magnesium: 6, potassium: 63, calcium: 25, iron: 0.9, vitC: 0, vitD: 44 } }
               ];
 
               const pickedBoosters = [];
@@ -24771,17 +24771,32 @@ Respondé en español rioplatense ("vos"), en 2 a 3 oraciones cortas y contunden
                 return `<div style="font-size:0.73rem;color:${al.over ? "var(--danger)" : "var(--warn)"};background:var(--bg);border:1px solid ${al.over ? "rgba(239,68,68,0.35)" : "rgba(245,158,11,0.35)"};border-radius:9px;padding:6px 9px;">${msg}</div>`;
               }).join("");
 
-              const boostersHtml = pickedBoosters.map((b, idx) => `
-                <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;background:var(--bg);border:1px solid var(--border);border-radius:9px;padding:6px 9px;">
-                  <div style="min-width:0;">
-                    <div style="font-size:0.77rem;font-weight:800;color:var(--text);">${b.emoji} ${escapeHtml(b.name)} <span style="font-weight:600;color:var(--text-muted);">(${b.kcal} kcal)</span></div>
-                    <div style="font-size:0.7rem;color:var(--accent);font-weight:700;">${b.badge}</div>
+              const targetFilterSlotKey = sugMenuState.openSwapSlotKey || (activeDay.meals && activeDay.meals[0] && activeDay.meals[0].slotKey) || "";
+              const curFilterStr = targetFilterSlotKey
+                ? ((sugMenuState.customSlotQueries && sugMenuState.customSlotQueries[`${sugMenuState.activeDayIdx}_${targetFilterSlotKey}`]) || "")
+                : "";
+              const normCurFilterStr = normalizeFoodText(curFilterStr);
+
+              const boostersHtml = pickedBoosters.map((b, idx) => {
+                const inFilter = Boolean(b.filterToken && targetFilterSlotKey && normCurFilterStr.includes(normalizeFoodText(b.filterToken)));
+                const filterBtnHtml = (!b.isSunAction && b.filterToken && activeDay.meals && activeDay.meals.length > 0)
+                  ? `<button type="button" class="btn btn-sm ${inFilter ? "btn-purple" : ""}" data-filter-micro-booster="${idx}" title="Agregar ${escapeHtml(b.filterToken)} al filtro Heladera / Antojo para armar el plato" style="padding:3px 8px;font-size:0.7rem;font-weight:800;flex-shrink:0;">${inFilter ? "✓ En filtro" : "🧊 Al filtro"}</button>`
+                  : "";
+                return `
+                  <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;background:var(--bg);border:1px solid var(--border);border-radius:9px;padding:6px 9px;">
+                    <div style="min-width:0;flex:1;">
+                      <div style="font-size:0.77rem;font-weight:800;color:var(--text);">${b.emoji} ${escapeHtml(b.name)} <span style="font-weight:600;color:var(--text-muted);">(${b.kcal} kcal)</span></div>
+                      <div style="font-size:0.7rem;color:var(--accent);font-weight:700;">${b.badge}</div>
+                    </div>
+                    <div style="display:inline-flex;align-items:center;gap:5px;flex-shrink:0;">
+                      ${filterBtnHtml}
+                      <button type="button" class="btn btn-sm" data-add-micro-booster="${idx}" style="padding:3px 9px;font-size:0.71rem;font-weight:800;flex-shrink:0;border-color:var(--accent);color:var(--accent);">
+                        ${b.isSunAction ? "☀️ Marcar sol" : "+ Sumar"}
+                      </button>
+                    </div>
                   </div>
-                  <button type="button" class="btn btn-sm" data-add-micro-booster="${idx}" style="padding:3px 9px;font-size:0.71rem;font-weight:800;flex-shrink:0;border-color:var(--accent);color:var(--accent);">
-                    ${b.isSunAction ? "☀️ Marcar sol" : "+ Sumar"}
-                  </button>
-                </div>
-              `).join("");
+                `;
+              }).join("");
 
               return `
                 <div style="background:var(--bg-card);border:1px solid rgba(99,102,241,0.35);border-radius:11px;padding:9px 11px;display:flex;flex-direction:column;gap:7px;">
@@ -24932,6 +24947,37 @@ Respondé en español rioplatense ("vos"), en 2 a 3 oraciones cortas y contunden
         root.querySelectorAll("[data-sug-day]").forEach(btn => {
           btn.addEventListener("click", () => {
             sugMenuState.activeDayIdx = Number(btn.getAttribute("data-sug-day")) || 0;
+            renderSuggestedMenuModal();
+          });
+        });
+
+        root.querySelectorAll("[data-filter-micro-booster]").forEach(btn => {
+          btn.addEventListener("click", () => {
+            const idx = Number(btn.getAttribute("data-filter-micro-booster"));
+            const b = (window._michuSuggestedMicroBoosters || [])[idx];
+            if (!b || !b.filterToken) return;
+            const targetSlot = sugMenuState.openSwapSlotKey || (activeDay.meals && activeDay.meals[0] && activeDay.meals[0].slotKey);
+            if (!targetSlot) return;
+            const k = `${sugMenuState.activeDayIdx}_${targetSlot}`;
+            sugMenuState.customSlotQueries = sugMenuState.customSlotQueries || {};
+            sugMenuState.customSlotVariants = sugMenuState.customSlotVariants || {};
+            const cur = String(sugMenuState.customSlotQueries[k] || "").trim();
+            const tokNorm = normalizeFoodText(b.filterToken);
+            const parts = cur ? cur.split(",").map(x => x.trim()).filter(Boolean) : [];
+            const existsIdx = parts.findIndex(p => normalizeFoodText(p) === tokNorm || normalizeFoodText(p).includes(tokNorm));
+            if (existsIdx >= 0) {
+              parts.splice(existsIdx, 1);
+            } else {
+              parts.push(b.filterToken);
+            }
+            const nextQ = parts.join(", ");
+            if (nextQ) {
+              sugMenuState.customSlotQueries[k] = nextQ;
+              sugMenuState.customSlotVariants[k] = (Number(sugMenuState.customSlotVariants[k]) || 0) + 1;
+            } else {
+              delete sugMenuState.customSlotQueries[k];
+            }
+            sugMenuState.openSwapSlotKey = targetSlot;
             renderSuggestedMenuModal();
           });
         });
