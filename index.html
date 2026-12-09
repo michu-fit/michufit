@@ -4195,10 +4195,28 @@
 
       <!-- Listado de Usuarios / Pacientes y su Avance en Tiempo Real -->
       <div class="card">
-        <div class="card-header">
+        <div class="card-header" style="gap:10px;flex-wrap:wrap;">
           <div class="card-title" id="usersTableCardTitle">👥 Base de Usuarios y Seguimiento de Pacientes</div>
-          <input type="search" id="adminUsersSearchInput" placeholder="Buscar por nombre, email o rol..."
-            style="width:240px;max-width:100%;padding:7px 12px;border-radius:9px;border:1px solid var(--border);background:var(--bg-card);color:var(--text);font-size:0.83rem;" />
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-left:auto;">
+            <select id="adminUsersSortSelect" title="Ordenar usuarios por..."
+              style="padding:7px 10px;border-radius:9px;border:1px solid var(--border);background:var(--bg-card);color:var(--text);font-size:0.81rem;font-weight:700;cursor:pointer;">
+              <option value="lastActive">📅 Últ. actividad</option>
+              <option value="todayKcal">🔥 Calorías hoy</option>
+              <option value="totalDays">📊 Días con registros</option>
+              <option value="createdAt">🆕 Fecha de alta</option>
+              <option value="name">🔤 Nombre</option>
+              <option value="weight">⚖️ Peso actual</option>
+              <option value="waterToday">💧 Agua hoy</option>
+              <option value="fasting">⏳ Ayunos cumplidos</option>
+              <option value="status">✅ Estado / Rol</option>
+            </select>
+            <button type="button" id="adminUsersSortDirBtn" class="btn btn-sm" data-dir="desc" title="Invertir orden ascendente / descendente"
+              style="padding:6px 10px;font-size:0.78rem;white-space:nowrap;">
+              ⬇️ Desc
+            </button>
+            <input type="search" id="adminUsersSearchInput" placeholder="Buscar por nombre, email o rol..."
+              style="width:220px;max-width:100%;padding:7px 12px;border-radius:9px;border:1px solid var(--border);background:var(--bg-card);color:var(--text);font-size:0.83rem;" />
+          </div>
         </div>
         <div id="adminUsersListContainer" style="display:flex;flex-direction:column;gap:12px;"></div>
       </div>
@@ -17059,10 +17077,63 @@ function doPost(e) {
 
       // 2. Lista general de Usuarios / Pacientes
       if (!listContainer) return;
+      const sortSel = document.getElementById("adminUsersSortSelect");
+      const sortDirBtn = document.getElementById("adminUsersSortDirBtn");
+      const sortKey = sortSel ? sortSel.value : "lastActive";
+      const sortDir = sortDirBtn && sortDirBtn.getAttribute("data-dir") === "asc" ? "asc" : "desc";
+      const dirMult = sortDir === "asc" ? 1 : -1;
+
       const filtered = cachedAdminUsersList.filter(u => {
         if (!searchQ) return true;
         const hay = `${u.name} ${u.email} ${u.username} ${u.role} ${u.nutritionistName}`.toLowerCase();
         return hay.includes(searchQ);
+      }).sort((a, b) => {
+        const nameCmp = String(a.name || "").localeCompare(String(b.name || ""), "es", { sensitivity: "base" });
+        if (sortKey === "name") return nameCmp * dirMult;
+        if (sortKey === "lastActive") {
+          const da = /^\d{4}-\d{2}-\d{2}/.test(String(a.lastActiveDate || "")) ? String(a.lastActiveDate) : "";
+          const db = /^\d{4}-\d{2}-\d{2}/.test(String(b.lastActiveDate || "")) ? String(b.lastActiveDate) : "";
+          if (da !== db) return (da < db ? -1 : 1) * dirMult;
+          const kcalDiff = (Number(a.todayKcal) || 0) - (Number(b.todayKcal) || 0);
+          if (kcalDiff !== 0) return kcalDiff * dirMult;
+          return nameCmp;
+        }
+        if (sortKey === "createdAt") {
+          const ca = String(a.createdAt || "");
+          const cb = String(b.createdAt || "");
+          if (ca !== cb) return (ca < cb ? -1 : 1) * dirMult;
+          return nameCmp;
+        }
+        if (sortKey === "todayKcal") {
+          const d = (Number(a.todayKcal) || 0) - (Number(b.todayKcal) || 0);
+          return d !== 0 ? d * dirMult : nameCmp;
+        }
+        if (sortKey === "totalDays") {
+          const d = (Number(a.totalLoggedDays) || 0) - (Number(b.totalLoggedDays) || 0);
+          return d !== 0 ? d * dirMult : nameCmp;
+        }
+        if (sortKey === "weight") {
+          const d = (Number(a.weight) || 0) - (Number(b.weight) || 0);
+          return d !== 0 ? d * dirMult : nameCmp;
+        }
+        if (sortKey === "waterToday") {
+          const d = (Number(a.waterToday) || 0) - (Number(b.waterToday) || 0);
+          return d !== 0 ? d * dirMult : nameCmp;
+        }
+        if (sortKey === "fasting") {
+          const d = (Number(a.fastingCompletedCount) || 0) - (Number(b.fastingCompletedCount) || 0);
+          return d !== 0 ? d * dirMult : nameCmp;
+        }
+        if (sortKey === "status") {
+          const rank = (u) => {
+            const sR = u.status === "pending" ? 3 : (u.status === "approved" ? 2 : 1);
+            const rR = u.role === "superadmin" ? 4 : (u.role === "nutritionist" ? 3 : (u.role === "coach" ? 2 : 1));
+            return sR * 10 + rR;
+          };
+          const d = rank(a) - rank(b);
+          return d !== 0 ? d * dirMult : nameCmp;
+        }
+        return nameCmp;
       });
 
       if (filtered.length === 0) {
@@ -17093,8 +17164,8 @@ function doPost(e) {
             <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;">
               <div>
                 <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-                  <strong style="font-size:1rem;">${u.name}</strong>
-                  <span style="font-size:0.78rem;color:var(--text-muted);">(${u.email || u.username})</span>
+                  <strong style="font-size:1rem;">${escapeHtml(u.name)}</strong>
+                  <span style="font-size:0.78rem;color:var(--text-muted);">(${escapeHtml(u.email || u.username)})</span>
                   <span style="font-size:0.72rem;font-weight:800;padding:2px 8px;border-radius:999px;background:var(--bg-elev);color:${statusColor};border:1px solid ${statusColor};">
                     ${statusLabel}
                   </span>
@@ -17115,7 +17186,7 @@ function doPost(e) {
 
                 ${u.coachNote ? `
                   <div style="margin-top:6px;font-size:0.78rem;color:var(--info);background:var(--info-soft);padding:5px 9px;border-radius:8px;display:inline-block;">
-                    💬 <strong>Nota activa:</strong> "${u.coachNote}"
+                    💬 <strong>Nota activa:</strong> "${escapeHtml(u.coachNote)}"
                   </div>
                 ` : ""}
               </div>
@@ -21371,6 +21442,44 @@ Respondé en español rioplatense ("vos"), en 2 a 3 oraciones cortas y contunden
 
       const searchInp = document.getElementById("adminUsersSearchInput");
       if (searchInp) searchInp.addEventListener("input", renderAdminCoachPanelDOM);
+
+      const adminSortSel = document.getElementById("adminUsersSortSelect");
+      const adminSortDirBtn = document.getElementById("adminUsersSortDirBtn");
+      try {
+        const savedSort = localStorage.getItem("michufit_admin_users_sort");
+        const savedDir = localStorage.getItem("michufit_admin_users_sort_dir");
+        if (adminSortSel && savedSort && Array.from(adminSortSel.options).some(o => o.value === savedSort)) {
+          adminSortSel.value = savedSort;
+        }
+        if (adminSortDirBtn && (savedDir === "asc" || savedDir === "desc")) {
+          adminSortDirBtn.setAttribute("data-dir", savedDir);
+          adminSortDirBtn.textContent = savedDir === "asc" ? "⬆️ Asc" : "⬇️ Desc";
+        }
+      } catch (_) {}
+      if (adminSortSel) {
+        adminSortSel.addEventListener("change", () => {
+          const val = adminSortSel.value;
+          const defDir = val === "name" ? "asc" : "desc";
+          if (adminSortDirBtn) {
+            adminSortDirBtn.setAttribute("data-dir", defDir);
+            adminSortDirBtn.textContent = defDir === "asc" ? "⬆️ Asc" : "⬇️ Desc";
+          }
+          try {
+            localStorage.setItem("michufit_admin_users_sort", val);
+            localStorage.setItem("michufit_admin_users_sort_dir", defDir);
+          } catch (_) {}
+          renderAdminCoachPanelDOM();
+        });
+      }
+      if (adminSortDirBtn) {
+        adminSortDirBtn.addEventListener("click", () => {
+          const nextDir = adminSortDirBtn.getAttribute("data-dir") === "asc" ? "desc" : "asc";
+          adminSortDirBtn.setAttribute("data-dir", nextDir);
+          adminSortDirBtn.textContent = nextDir === "asc" ? "⬆️ Asc" : "⬇️ Desc";
+          try { localStorage.setItem("michufit_admin_users_sort_dir", nextDir); } catch (_) {}
+          renderAdminCoachPanelDOM();
+        });
+      }
 
       const coachForm = document.getElementById("coachEditPatientForm");
       if (coachForm) {
