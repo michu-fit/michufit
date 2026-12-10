@@ -10925,18 +10925,8 @@
       const bdBox = document.getElementById("mfAiBreakdownBox");
       if (bdBox && item.name) {
         const r = typeof estimateFoodOffline === "function" ? estimateFoodOffline(item.name) : null;
-        if (r && r.items && r.items.length > 0) {
-          const itemsPills = r.items.map(it =>
-            `<div style="display:flex;justify-content:space-between;gap:8px;padding:3px 0;border-bottom:1px dashed var(--border);">
-              <span>${escapeHtml(it.emoji || "🍽️")} <strong>${escapeHtml(it.name)}</strong> <small style="color:var(--text-muted);">(${escapeHtml(it.quantity)})</small></span>
-              <span style="white-space:nowrap;font-weight:700;color:var(--accent);">${it.kcal} kcal <small style="color:var(--text-muted);font-weight:500;">(${it.p}P / ${it.c}C / ${it.f}G)</small></span>
-            </div>`
-          ).join("");
-          bdBox.style.display = "block";
-          bdBox.innerHTML = `
-            <div style="font-weight:700;margin-bottom:4px;color:var(--text);">🔍 Agregá o quitá ingredientes arriba (o tocá ✨ Calcular IA):</div>
-            ${itemsPills}
-          `;
+        if (r && r.items && r.items.length > 0 && typeof window.renderMfInteractiveBreakdown === "function") {
+          window.renderMfInteractiveBreakdown(r.items, "🔍 Editá o quitá cada ingrediente (o tocá ✨ Calcular IA):", { skipSyncTotals: true });
         } else {
           bdBox.style.display = "none";
         }
@@ -11492,6 +11482,7 @@
         c: Math.round(entry.c * mult * 10) / 10,
         f: Math.round(entry.f * mult * 10) / 10,
         emoji: entry.emoji || "🍽️",
+        rawClause: String(seg || "").trim(),
         fromOpenFoodFacts: Boolean(entry.fromOpenFoodFacts)
       };
     }
@@ -15188,6 +15179,280 @@
     // Autocompletado con IA dentro del modal "Agregar Comida al Diario"
     let mfDebounceTimer = null;
     let mfLastAnalyzedText = "";
+    let mfBreakdownItems = [];
+    let mfEditingItemIdx = -1;
+    let mfAddingNewItem = false;
+    let mfBreakdownHeader = "🔍 Desglose detectado (podés editar o quitar cada ítem):";
+
+    function syncMfFormFromBreakdownItems() {
+      const cleanItems = Array.isArray(mfBreakdownItems) ? mfBreakdownItems : [];
+      const totK = Math.round(cleanItems.reduce((a, x) => a + (Number(x.kcal) || 0), 0));
+      const totP = Math.round(cleanItems.reduce((a, x) => a + (Number(x.p) || 0), 0) * 10) / 10;
+      const totC = Math.round(cleanItems.reduce((a, x) => a + (Number(x.c) || 0), 0) * 10) / 10;
+      const totF = Math.round(cleanItems.reduce((a, x) => a + (Number(x.f) || 0), 0) * 10) / 10;
+
+      const joinedName = cleanItems
+        .map(it => String(it.rawClause || `${it.quantity || ""} ${it.name || ""}`).trim())
+        .filter(Boolean)
+        .join(" + ");
+
+      const nameEl = document.getElementById("mfName");
+      if (nameEl) nameEl.value = joinedName;
+      mfLastAnalyzedText = joinedName;
+
+      const kcalEl = document.getElementById("mfKcal");
+      const pEl = document.getElementById("mfP");
+      const cEl = document.getElementById("mfC");
+      const fEl = document.getElementById("mfF");
+      const emojiEl = document.getElementById("mfEmoji");
+      if (kcalEl) kcalEl.value = totK;
+      if (pEl) pEl.value = totP.toFixed(1).replace(/\.0$/, "");
+      if (cEl) cEl.value = totC.toFixed(1).replace(/\.0$/, "");
+      if (fEl) fEl.value = totF.toFixed(1).replace(/\.0$/, "");
+      if (emojiEl && cleanItems[0]?.emoji) emojiEl.value = cleanItems[0].emoji;
+
+      const statusPill = document.getElementById("mfAiStatusPill");
+      if (statusPill) {
+        statusPill.textContent = cleanItems.length > 0
+          ? `✅ ${cleanItems.length} ${cleanItems.length === 1 ? "ítem" : "ítems"} • totales actualizados`
+          : "✏️ Agregá un ingrediente para recalcular";
+        statusPill.style.background = "var(--accent-soft)";
+        statusPill.style.color = "var(--accent)";
+      }
+    }
+
+    function renderMfInteractiveBreakdown(items, headerText, opts = {}) {
+      const breakdownBox = document.getElementById("mfAiBreakdownBox");
+      if (!breakdownBox) return;
+      if (Array.isArray(items)) {
+        mfBreakdownItems = items.map(it => ({
+          emoji: it.emoji || "🍽️",
+          name: String(it.name || "Alimento").trim(),
+          quantity: String(it.quantity || "1 porción").trim(),
+          rawClause: String(it.rawClause || it.name || "").trim(),
+          kcal: Math.max(0, Math.round(Number(it.kcal) || 0)),
+          p: Math.max(0, Math.round((Number(it.p) || 0) * 10) / 10),
+          c: Math.max(0, Math.round((Number(it.c) || 0) * 10) / 10),
+          f: Math.max(0, Math.round((Number(it.f) || 0) * 10) / 10)
+        }));
+        mfEditingItemIdx = -1;
+        mfAddingNewItem = false;
+      }
+      if (headerText) mfBreakdownHeader = headerText;
+
+      if (!opts.skipSyncTotals && opts.syncTotals) {
+        syncMfFormFromBreakdownItems();
+      }
+
+      if (mfBreakdownItems.length === 0 && !mfAddingNewItem) {
+        breakdownBox.style.display = "block";
+        breakdownBox.innerHTML = `
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+            <span style="font-size:0.76rem;color:var(--text-muted);">Sin ingredientes en el desglose.</span>
+            <button type="button" class="btn btn-sm" id="btnMfAddInlineItem" style="padding:3px 9px;font-size:0.72rem;font-weight:800;">➕ Agregar ingrediente</button>
+          </div>
+        `;
+        document.getElementById("btnMfAddInlineItem")?.addEventListener("click", () => {
+          mfAddingNewItem = true;
+          renderMfInteractiveBreakdown(null, null, { skipSyncTotals: true });
+        });
+        return;
+      }
+
+      const rowsHtml = mfBreakdownItems.map((it, idx) => {
+        const isEd = mfEditingItemIdx === idx;
+        const editorHtml = isEd ? `
+          <div style="margin:6px 0 4px;padding:8px 9px;border-radius:9px;background:var(--bg-card);border:1px solid var(--accent);display:flex;flex-direction:column;gap:7px;">
+            <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+              <input type="text" id="mfInlineEditText" value="${escapeHtml(it.rawClause || it.name)}" placeholder="Ej: 1 palta o 3 huevos" style="flex:1;min-width:150px;padding:5px 8px;border-radius:8px;border:1px solid var(--border);background:var(--bg);color:var(--text);font-size:0.78rem;" />
+              <button type="button" class="btn btn-sm btn-purple" id="btnMfInlineRecalc" style="padding:5px 8px;font-size:0.72rem;white-space:nowrap;">✨ Recalcular</button>
+            </div>
+            <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:5px;">
+              <label style="font-size:0.68rem;color:var(--text-muted);display:flex;flex-direction:column;gap:2px;">Kcal
+                <input type="text" inputmode="decimal" id="mfInlineEditKcal" value="${it.kcal}" style="padding:4px 6px;border-radius:7px;border:1px solid var(--border);background:var(--bg);color:var(--text);font-size:0.76rem;" />
+              </label>
+              <label style="font-size:0.68rem;color:var(--text-muted);display:flex;flex-direction:column;gap:2px;">Prot (g)
+                <input type="text" inputmode="decimal" id="mfInlineEditP" value="${it.p}" style="padding:4px 6px;border-radius:7px;border:1px solid var(--border);background:var(--bg);color:var(--text);font-size:0.76rem;" />
+              </label>
+              <label style="font-size:0.68rem;color:var(--text-muted);display:flex;flex-direction:column;gap:2px;">Carb (g)
+                <input type="text" inputmode="decimal" id="mfInlineEditC" value="${it.c}" style="padding:4px 6px;border-radius:7px;border:1px solid var(--border);background:var(--bg);color:var(--text);font-size:0.76rem;" />
+              </label>
+              <label style="font-size:0.68rem;color:var(--text-muted);display:flex;flex-direction:column;gap:2px;">Gras (g)
+                <input type="text" inputmode="decimal" id="mfInlineEditF" value="${it.f}" style="padding:4px 6px;border-radius:7px;border:1px solid var(--border);background:var(--bg);color:var(--text);font-size:0.76rem;" />
+              </label>
+            </div>
+            <div style="display:flex;justify-content:flex-end;gap:6px;">
+              <button type="button" class="btn btn-sm" id="btnMfInlineCancel" style="padding:4px 9px;font-size:0.72rem;">Cancelar</button>
+              <button type="button" class="btn btn-sm btn-primary" id="btnMfInlineApply" style="padding:4px 10px;font-size:0.72rem;">✓ Aplicar</button>
+            </div>
+          </div>
+        ` : "";
+
+        return `
+          <div style="padding:4px 0;border-bottom:1px dashed var(--border);">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+              <span style="min-width:0;flex:1;line-height:1.3;">${escapeHtml(it.emoji || "🍽️")} <strong>${escapeHtml(it.name)}</strong> <small style="color:var(--text-muted);">(${escapeHtml(it.quantity)})</small></span>
+              <span style="display:inline-flex;align-items:center;gap:4px;flex-shrink:0;">
+                <span style="white-space:nowrap;font-weight:700;color:var(--accent);font-size:0.76rem;">${it.kcal} kcal <small style="color:var(--text-muted);font-weight:500;">(${it.p}P/${it.c}C/${it.f}G)</small></span>
+                <button type="button" class="icon-del" data-mf-edit-idx="${idx}" title="Editar este ingrediente" style="padding:2px 4px;font-size:0.78rem;">✏️</button>
+                <button type="button" class="icon-del" data-mf-del-idx="${idx}" title="Quitar este ingrediente" style="padding:2px 4px;font-size:0.78rem;">🗑️</button>
+              </span>
+            </div>
+            ${editorHtml}
+          </div>
+        `;
+      }).join("");
+
+      const addBoxHtml = mfAddingNewItem ? `
+        <div style="margin-top:6px;padding:7px 9px;border-radius:9px;background:var(--bg-card);border:1px dashed var(--accent);display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+          <input type="text" id="mfInlineNewText" placeholder="Ej: 1 tostada integral o 100g pollo" style="flex:1;min-width:160px;padding:5px 8px;border-radius:8px;border:1px solid var(--border);background:var(--bg);color:var(--text);font-size:0.78rem;" />
+          <button type="button" class="btn btn-sm btn-primary" id="btnMfInlineAddConfirm" style="padding:5px 9px;font-size:0.72rem;">+ Agregar</button>
+          <button type="button" class="btn btn-sm" id="btnMfInlineAddCancel" style="padding:5px 8px;font-size:0.72rem;">✕</button>
+        </div>
+      ` : `
+        <div style="margin-top:6px;display:flex;justify-content:flex-end;">
+          <button type="button" class="btn btn-sm" id="btnMfAddInlineItem" style="padding:3px 9px;font-size:0.71rem;font-weight:800;">➕ Agregar ingrediente</button>
+        </div>
+      `;
+
+      breakdownBox.style.display = "block";
+      breakdownBox.innerHTML = `
+        <div style="font-weight:700;margin-bottom:4px;color:var(--text);">${escapeHtml(mfBreakdownHeader)}</div>
+        ${rowsHtml}
+        ${addBoxHtml}
+      `;
+
+      const parseNum = (elId, fallback = 0) => {
+        const v = String(document.getElementById(elId)?.value ?? "").trim().replace(",", ".");
+        const n = Number(v);
+        return Number.isFinite(n) && n >= 0 ? n : fallback;
+      };
+
+      breakdownBox.querySelectorAll("[data-mf-del-idx]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const i = Number(btn.getAttribute("data-mf-del-idx"));
+          if (Number.isNaN(i) || i < 0 || i >= mfBreakdownItems.length) return;
+          mfBreakdownItems.splice(i, 1);
+          mfEditingItemIdx = -1;
+          renderMfInteractiveBreakdown(null, null, { syncTotals: true });
+        });
+      });
+
+      breakdownBox.querySelectorAll("[data-mf-edit-idx]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const i = Number(btn.getAttribute("data-mf-edit-idx"));
+          mfEditingItemIdx = mfEditingItemIdx === i ? -1 : i;
+          mfAddingNewItem = false;
+          renderMfInteractiveBreakdown(null, null, { skipSyncTotals: true });
+          setTimeout(() => document.getElementById("mfInlineEditText")?.focus(), 30);
+        });
+      });
+
+      if (mfEditingItemIdx >= 0 && mfEditingItemIdx < mfBreakdownItems.length) {
+        const curIt = mfBreakdownItems[mfEditingItemIdx];
+        let recalcSnapshot = null;
+
+        const doInlineRecalc = () => {
+          const txt = String(document.getElementById("mfInlineEditText")?.value || "").trim();
+          if (!txt || typeof estimateFoodOffline !== "function") return;
+          const res = estimateFoodOffline(txt);
+          const first = res && res.items && res.items[0];
+          if (first) {
+            recalcSnapshot = {
+              emoji: first.emoji || curIt.emoji,
+              name: first.name || txt,
+              quantity: first.quantity || "1 porción",
+              rawClause: txt
+            };
+            const kEl = document.getElementById("mfInlineEditKcal");
+            const pEl = document.getElementById("mfInlineEditP");
+            const cEl = document.getElementById("mfInlineEditC");
+            const fEl = document.getElementById("mfInlineEditF");
+            if (kEl) kEl.value = Math.round(res.total?.kcal ?? first.kcal ?? 0);
+            if (pEl) pEl.value = Math.round((res.total?.p ?? first.p ?? 0) * 10) / 10;
+            if (cEl) cEl.value = Math.round((res.total?.c ?? first.c ?? 0) * 10) / 10;
+            if (fEl) fEl.value = Math.round((res.total?.f ?? first.f ?? 0) * 10) / 10;
+          }
+        };
+
+        document.getElementById("btnMfInlineRecalc")?.addEventListener("click", doInlineRecalc);
+        document.getElementById("mfInlineEditText")?.addEventListener("keydown", (ev) => {
+          if (ev.key === "Enter") {
+            ev.preventDefault();
+            doInlineRecalc();
+          }
+        });
+        document.getElementById("btnMfInlineCancel")?.addEventListener("click", () => {
+          mfEditingItemIdx = -1;
+          renderMfInteractiveBreakdown(null, null, { skipSyncTotals: true });
+        });
+        document.getElementById("btnMfInlineApply")?.addEventListener("click", () => {
+          const newTxt = String(document.getElementById("mfInlineEditText")?.value || "").trim();
+          const origTxt = String(curIt.rawClause || curIt.name || "").trim();
+          // Si cambió el texto y no tocó Recalcular ni editó macros manualmente, recalcular auto
+          const prevK = Number(curIt.kcal) || 0;
+          const curK = parseNum("mfInlineEditKcal", prevK);
+          if (newTxt && newTxt !== origTxt && !recalcSnapshot && Math.abs(curK - prevK) < 0.01) {
+            doInlineRecalc();
+          }
+          const finalK = Math.round(parseNum("mfInlineEditKcal", curIt.kcal));
+          const finalP = Math.round(parseNum("mfInlineEditP", curIt.p) * 10) / 10;
+          const finalC = Math.round(parseNum("mfInlineEditC", curIt.c) * 10) / 10;
+          const finalF = Math.round(parseNum("mfInlineEditF", curIt.f) * 10) / 10;
+
+          mfBreakdownItems[mfEditingItemIdx] = {
+            emoji: recalcSnapshot?.emoji || curIt.emoji,
+            name: recalcSnapshot?.name || (newTxt && newTxt !== origTxt ? newTxt : curIt.name),
+            quantity: recalcSnapshot?.quantity || curIt.quantity,
+            rawClause: newTxt || curIt.rawClause || curIt.name,
+            kcal: finalK,
+            p: finalP,
+            c: finalC,
+            f: finalF
+          };
+          mfEditingItemIdx = -1;
+          renderMfInteractiveBreakdown(null, null, { syncTotals: true });
+        });
+      }
+
+      document.getElementById("btnMfAddInlineItem")?.addEventListener("click", () => {
+        mfAddingNewItem = true;
+        mfEditingItemIdx = -1;
+        renderMfInteractiveBreakdown(null, null, { skipSyncTotals: true });
+        setTimeout(() => document.getElementById("mfInlineNewText")?.focus(), 30);
+      });
+      document.getElementById("btnMfInlineAddCancel")?.addEventListener("click", () => {
+        mfAddingNewItem = false;
+        renderMfInteractiveBreakdown(null, null, { skipSyncTotals: true });
+      });
+      const confirmAddInline = () => {
+        const txt = String(document.getElementById("mfInlineNewText")?.value || "").trim();
+        if (!txt) return;
+        const res = typeof estimateFoodOffline === "function" ? estimateFoodOffline(txt) : null;
+        if (res && Array.isArray(res.items) && res.items.length > 0) {
+          res.items.forEach(it => mfBreakdownItems.push({
+            emoji: it.emoji || "🍽️",
+            name: it.name || txt,
+            quantity: it.quantity || "1 porción",
+            rawClause: it.rawClause || txt,
+            kcal: Math.round(Number(it.kcal) || 0),
+            p: Math.round((Number(it.p) || 0) * 10) / 10,
+            c: Math.round((Number(it.c) || 0) * 10) / 10,
+            f: Math.round((Number(it.f) || 0) * 10) / 10
+          }));
+        }
+        mfAddingNewItem = false;
+        renderMfInteractiveBreakdown(null, null, { syncTotals: true });
+      };
+      document.getElementById("btnMfInlineAddConfirm")?.addEventListener("click", confirmAddInline);
+      document.getElementById("mfInlineNewText")?.addEventListener("keydown", (ev) => {
+        if (ev.key === "Enter") {
+          ev.preventDefault();
+          confirmAddInline();
+        }
+      });
+    }
+    window.renderMfInteractiveBreakdown = renderMfInteractiveBreakdown;
 
     async function autoCompleteModalWithAi(force = false) {
       const desc = document.getElementById("mfName").value.trim();
@@ -15250,18 +15515,11 @@
       statusPill.style.background = "var(--accent-soft)";
       statusPill.style.color = "var(--accent)";
 
-      const itemsPills = (r.items || []).map(it =>
-        `<div style="display:flex;justify-content:space-between;gap:8px;padding:3px 0;border-bottom:1px dashed var(--border);">
-          <span>${escapeHtml(it.emoji || "🍽️")} <strong>${escapeHtml(it.name)}</strong> <small style="color:var(--text-muted);">(${escapeHtml(it.quantity)})</small></span>
-          <span style="white-space:nowrap;font-weight:700;color:var(--accent);">${it.kcal} kcal <small style="color:var(--text-muted);font-weight:500;">(${it.p}P / ${it.c}C / ${it.f}G)</small></span>
-        </div>`
-      ).join("");
-
-      breakdownBox.style.display = "block";
-      breakdownBox.innerHTML = `
-        <div style="font-weight:700;margin-bottom:4px;color:var(--text);">🔍 Desglose detectado por Michu (podés editar los números abajo si querés):</div>
-        ${itemsPills}
-      `;
+      renderMfInteractiveBreakdown(
+        r.items || [],
+        "🔍 Desglose detectado por Michu (tocá ✏️ o 🗑️ en cualquier ítem):",
+        { skipSyncTotals: true }
+      );
       return r;
     }
 
