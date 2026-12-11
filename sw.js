@@ -1,5 +1,49 @@
-const CACHE_NAME = 'michufit-cloud-v141';
+const CACHE_NAME = 'michufit-cloud-v142';
 const ASSETS = ['./', './index.html', './privacidad.html', './terminos.html', './eliminar-cuenta.html', './manifest.json', './icon.svg', './icon-192.png', './icon-512.png', './icon-maskable-512.png', './apple-touch-icon.png'];
+
+function buildOfflineFallbackResponse() {
+  const html = `<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Michu Fit — Sin conexión</title>
+  <style>
+    body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;font-family:system-ui,-apple-system,sans-serif;background:linear-gradient(160deg,#0b1215,#112026);color:#f1f5f9;text-align:center;}
+    .card{max-width:360px;width:100%;background:#16242a;border:1px solid rgba(20,189,142,0.35);border-radius:20px;padding:28px 22px;box-shadow:0 16px 40px rgba(0,0,0,0.4);}
+    .ico{font-size:3.2rem;margin-bottom:10px;}
+    h1{margin:0 0 8px;font-size:1.25rem;color:#20c997;}
+    p{margin:0 0 20px;font-size:0.9rem;color:#94a3b8;line-height:1.45;}
+    button{width:100%;padding:12px 16px;border-radius:12px;border:none;background:#14bd8e;color:#052018;font-weight:800;font-size:0.95rem;cursor:pointer;}
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="ico">🐱📡</div>
+    <h1>Sin conexión a internet</h1>
+    <p>No pudimos conectar con Michu Fit en este momento. Verificá tu Wi-Fi o datos móviles y volvé a intentar.</p>
+    <button onclick="location.reload()">🔄 Reintentar conexión</button>
+  </div>
+</body>
+</html>`;
+  return new Response(html, {
+    status: 200,
+    headers: { 'Content-Type': 'text/html; charset=utf-8' }
+  });
+}
+
+async function findCachedAppShell(request, isNavigation) {
+  const exact = await caches.match(request, { ignoreSearch: true });
+  if (exact) return exact;
+  if (isNavigation) {
+    const idx = await caches.match('./index.html', { ignoreSearch: true });
+    if (idx) return idx;
+    const root = await caches.match('./', { ignoreSearch: true });
+    if (root) return root;
+    return buildOfflineFallbackResponse();
+  }
+  return new Response('', { status: 503, statusText: 'Offline' });
+}
 
 self.addEventListener('install', (e) => {
   e.waitUntil(
@@ -19,13 +63,19 @@ self.addEventListener('install', (e) => {
 
 self.addEventListener('activate', (e) => {
   e.waitUntil(
-    caches.keys().then((keys) =>
-      Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
-    ).then(() => self.clients.claim())
+    (async () => {
+      const cache = await caches.open(CACHE_NAME);
+      const hasMain = Boolean((await cache.match('./index.html')) || (await cache.match('./')));
+      if (hasMain) {
+        const keys = await caches.keys();
+        await Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)));
+      }
+      await self.clients.claim();
+    })()
   );
 });
 
-function fetchWithTimeout(urlStr, ms = 12000) {
+function fetchWithTimeout(urlStr, ms = 4500) {
   return new Promise((resolve, reject) => {
     const ctrl = new AbortController();
     const timer = setTimeout(() => {
@@ -50,23 +100,29 @@ self.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET' || !e.request.url.startsWith(self.location.origin) || e.request.url.includes('/api/') || e.request.url.includes('.apk') || e.request.url.includes('analytics.html')) return;
   const reqPath = new URL(e.request.url).pathname;
   const isMainAppRoute = reqPath.endsWith('/') || reqPath.endsWith('/index.html');
+  const isNavigation = e.request.mode === 'navigate' || isMainAppRoute;
+
   e.respondWith(
-    fetchWithTimeout(e.request.url, 12000)
-      .then((res) => {
+    (async () => {
+      try {
+        const res = await fetchWithTimeout(e.request.url, isNavigation ? 4500 : 6000);
         if (res && res.status === 200) {
-          const clone = res.clone();
+          // Clonar ANTES de retornar res al navegador (evita "Response body is already used")
+          const cloneReq = res.clone();
+          const cloneRoot = isNavigation && isMainAppRoute ? res.clone() : null;
+          const cloneIdx = isNavigation && isMainAppRoute ? res.clone() : null;
           caches.open(CACHE_NAME).then((c) => {
-            c.put(e.request, clone);
-            if (e.request.mode === 'navigate' && isMainAppRoute) {
-              c.put('./', res.clone());
-              c.put('./index.html', res.clone());
-            }
+            c.put(e.request, cloneReq).catch(() => {});
+            if (cloneRoot) c.put('./', cloneRoot).catch(() => {});
+            if (cloneIdx) c.put('./index.html', cloneIdx).catch(() => {});
           });
           return res;
         }
-        return caches.match(e.request).then((c) => c || caches.match('./index.html') || caches.match('./'));
-      })
-      .catch(() => caches.match(e.request).then((c) => c || caches.match('./index.html') || caches.match('./')))
+        return await findCachedAppShell(e.request, isNavigation);
+      } catch (_) {
+        return await findCachedAppShell(e.request, isNavigation);
+      }
+    })()
   );
 });
 
@@ -100,16 +156,4 @@ self.addEventListener('message', (event) => {
       })
     );
   }
-});
-
-self.addEventListener('notificationclick', (event) => {
-  event.notification.close();
-  event.waitUntil(
-    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientList) => {
-      for (const client of clientList) {
-        if ('focus' in client) return client.focus();
-      }
-      if (self.clients.openWindow) return self.clients.openWindow('./');
-    })
-  );
 });
