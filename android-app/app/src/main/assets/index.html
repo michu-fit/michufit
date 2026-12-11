@@ -22444,6 +22444,41 @@ Respondé en español rioplatense ("vos"), en 2 a 3 oraciones cortas y contunden
         return { updatedAnything, finalSteps: steps };
       }
 
+      // Deduplica pasos cuando Health Connect devuelve orígenes repetidos (ej: Samsung Health + Health Connect Phone sumados x2)
+      function dedupeStepsFromHcDebugInfo(rawSteps, debugInfo) {
+        const raw = Math.round(Number(rawSteps) || 0);
+        const dbg = String(debugInfo || "");
+        if (!dbg || raw <= 0) return raw;
+        const byPkg = {};
+        const re = /([a-zA-Z0-9._-]+)\|\d+\|[^=,;]*=(\d+)/g;
+        let m;
+        while ((m = re.exec(dbg)) !== null) {
+          const pkg = String(m[1] || "").toLowerCase();
+          const cnt = Math.round(Number(m[2]) || 0);
+          if (pkg && cnt > 0) {
+            byPkg[pkg] = Math.max(byPkg[pkg] || 0, cnt);
+          }
+        }
+        const entries = Object.entries(byPkg);
+        if (entries.length >= 2) {
+          const shealthVal = byPkg["com.sec.android.app.shealth"] || 0;
+          const maxPkgVal = Math.max(...entries.map(e => e[1]));
+          const bestSingle = shealthVal > 0 ? shealthVal : maxPkgVal;
+          if (bestSingle > 0 && raw > bestSingle * 1.15) {
+            return bestSingle;
+          }
+        }
+        // Fallback adicional: si el sensor hardware (sns=...) coincide exactamente con ~la mitad de out (doble conteo idéntico)
+        const mSns = dbg.match(/\bsns=(\d+)\b/);
+        if (mSns) {
+          const snsVal = Math.round(Number(mSns[1]) || 0);
+          if (snsVal >= 100 && raw >= snsVal * 1.85 && raw <= snsVal * 2.15) {
+            return snsVal;
+          }
+        }
+        return raw;
+      }
+
       // Callback global que invoca la App Android nativa al leer Health Connect / Sensor
       window.onMichuHealthDataReceived = function (payload) {
         try {
@@ -22466,10 +22501,13 @@ Respondé en español rioplatense ("vos"), en 2 a 3 oraciones cortas y contunden
             dayBefore.hcDebugInfo = String(data.debugInfo).slice(0, 500);
           }
           const prevOverride = Number(dayBefore.manualStepsOverride) || 0;
+          const cleanNativeSteps = isPedometer
+            ? (Number(data.steps) || 0)
+            : dedupeStepsFromHcDebugInfo(data.steps || 0, data.debugInfo || "");
 
           const res = applySyncedStepsAndExercises(
             targetDate,
-            data.steps || 0,
+            cleanNativeSteps,
             data.activeCalories || 0,
             data.exercises || [],
             src,
