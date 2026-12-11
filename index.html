@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="theme-color" content="#f3f6f5" id="metaThemeColor" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" id="metaIosStatusBar" />
   <meta name="apple-mobile-web-app-title" content="Michu Fit" />
   <link rel="manifest" href="./manifest.json" />
   <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
@@ -5082,7 +5082,7 @@
             <strong>2️⃣ Convertila en App con ícono propio (PWA):</strong>
             <ul style="margin-top:6px;padding-left:18px;color:var(--text-muted);font-size:0.82rem;display:flex;flex-direction:column;gap:5px;">
               <li><strong>En Android (Chrome):</strong> Tocá los 3 puntitos <code>⋮</code> arriba a la derecha y elegí <strong>"Instalar aplicación"</strong> o <strong>"Agregar a la pantalla principal"</strong>.</li>
-              <li><strong>En iPhone (Safari):</strong> Tocá el botón <strong>Compartir</strong> (cuadrado con flecha <code>⬆️</code>) y elegí <strong>"Agregar a inicio"</strong>.</li>
+              <li><strong>En iPhone (Safari o Chrome):</strong> Tocá el botón <strong>Compartir</strong> (cuadrado con flecha <code>⬆️</code>) y elegí <strong>"Agregar a pantalla de inicio"</strong> (o <strong>"Agregar a inicio"</strong>).</li>
             </ul>
             <button type="button" class="btn btn-primary btn-sm" id="btnTriggerPwaInstall" style="display:none;margin-top:10px;width:100%;">
               📲 Instalar App directamente ahora
@@ -5094,7 +5094,7 @@
           💡 <strong>Tip:</strong> Todo lo que cargues se sincroniza con tu PC cuando el túnel o Wi-Fi está activo, y además funciona 100% offline con IA integrada en el celular.
         </small>
 
-        <div style="background:var(--purple-soft);border:1.5px solid var(--purple);padding:13px;border-radius:12px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+        <div id="modalMobileApkBox" style="background:var(--purple-soft);border:1.5px solid var(--purple);padding:13px;border-radius:12px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
           <div>
             <strong style="color:var(--purple);display:block;font-size:0.88rem;">🤖 App Android Nativa (.apk) con Samsung Health</strong>
             <span style="font-size:0.76rem;color:var(--text-muted);">Sincroniza automáticamente tus pasos y ejercicios con Health Connect</span>
@@ -12199,6 +12199,8 @@
       document.documentElement.setAttribute("data-theme", normalized);
       const mt = document.getElementById("metaThemeColor");
       if (mt) mt.setAttribute("content", normalized === "dark" ? "#101619" : "#f3f6f5");
+      const mIos = document.getElementById("metaIosStatusBar");
+      if (mIos) mIos.setAttribute("content", normalized === "dark" ? "black" : "default");
       const btnT = document.getElementById("btnToggleTheme");
       if (btnT) {
         btnT.innerHTML = normalized === "dark"
@@ -18524,6 +18526,13 @@ function doPost(e) {
           });
           tokenClient.requestAccessToken({ prompt: "select_account" });
         };
+
+        const isIosStandalone = (/iPhone|iPad|iPod/i.test(navigator.userAgent || "") || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1)) &&
+          (window.navigator.standalone === true || (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches));
+        if (isIosStandalone) {
+          launchRedirectFallback();
+          return;
+        }
 
         if (window.google?.accounts?.oauth2?.initTokenClient) {
           runGisPopup();
@@ -29492,7 +29501,12 @@ Respondé en español rioplatense ("vos"), en 2 a 3 oraciones cortas y contunden
           if (hint) hint.textContent = "Actualizá la App Android a v1.20 para recibir alertas con la pantalla apagada.";
           if (btnTest) btnTest.style.display = "none";
         } else {
-          if (hint) hint.textContent = "Guardado en tu perfil. Las notificaciones con pantalla apagada suenan en la App Android.";
+          const isIosDev = /iPhone|iPad|iPod/i.test(navigator.userAgent || "") || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+          if (hint) {
+            hint.textContent = isIosDev
+              ? "🍎 Guardado en tu perfil. En iPhone (app web), Apple no permite alarmas locales con la app cerrada: podés anotar agua rápido desde acá o por WhatsApp."
+              : "Guardado en tu perfil. Las notificaciones con pantalla apagada suenan en la App Android.";
+          }
           if (btnTest) btnTest.style.display = "none";
         }
         syncWaterProgressToNative();
@@ -30476,6 +30490,55 @@ Respondé en español rioplatense ("vos"), en 2 a 3 oraciones cortas y contunden
         renderAll();
         closeModal("modalExerciseRoutine");
         setRaccoonSpeech(`"🧹 ¡Listo! Limpié ${removed} sesiones planificadas pendientes de ${refYm} conservando todo lo que ya entrenaste 🐱."`);
+      });
+    })();
+
+    // =========================================================================
+    // EXPERIENCIA PWA OPTIMIZADA PARA IPHONE (SAFARI / CHROME iOS)
+    // =========================================================================
+    (function setupIosPwaExperience() {
+      const ua = navigator.userAgent || "";
+      const isIos = /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+      if (!isIos) return;
+
+      const isStandalone = window.navigator.standalone === true ||
+        (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches);
+
+      // Adaptar textos del menú y modal de instalación para iPhone (ocultar menciones a .APK Android)
+      const btnMob = document.getElementById("btnOpenMobileModal");
+      if (btnMob) {
+        btnMob.textContent = isStandalone ? "📱 Michu Fit instalada en iPhone" : "📱 Instalar Michu Fit en iPhone";
+      }
+      const apkBox = document.getElementById("modalMobileApkBox");
+      if (apkBox) apkBox.style.display = "none";
+
+      if (isStandalone) return;
+
+      // Mostrar banner discreto para instalar como App si navega desde Safari/Chrome en iPhone
+      try {
+        const dismissedAt = Number(localStorage.getItem("michufit_ios_install_dismissed_at") || 0);
+        if (dismissedAt && (Date.now() - dismissedAt) < 7 * 24 * 60 * 60 * 1000) return;
+      } catch (_) {}
+
+      const banner = document.createElement("div");
+      banner.id = "iosPwaInstallBanner";
+      banner.style.cssText = "position:fixed;left:12px;right:12px;bottom:calc(76px + env(safe-area-inset-bottom,0px));z-index:9400;background:var(--bg-elev);border:1.5px solid var(--accent);border-radius:14px;padding:10px 12px;box-shadow:0 10px 28px rgba(0,0,0,0.22);display:flex;align-items:center;justify-content:space-between;gap:8px;max-width:460px;margin:0 auto;";
+      banner.innerHTML = `
+        <div style="min-width:0;flex:1;">
+          <div style="font-size:0.79rem;font-weight:800;color:var(--text);">📲 Instalá Michu Fit en tu iPhone</div>
+          <div style="font-size:0.71rem;color:var(--text-muted);line-height:1.3;">Tocá <strong>Compartir ⬆️</strong> → <strong>Agregar a inicio</strong> para usarla como app.</div>
+        </div>
+        <button type="button" id="btnIosBannerGuide" class="btn btn-sm btn-primary" style="padding:5px 9px;font-size:0.71rem;flex-shrink:0;">Ver pasos</button>
+        <button type="button" id="btnIosBannerClose" aria-label="Cerrar" style="background:transparent;border:none;color:var(--text-muted);font-size:1rem;font-weight:800;padding:4px 6px;cursor:pointer;flex-shrink:0;">✕</button>
+      `;
+      document.body.appendChild(banner);
+
+      document.getElementById("btnIosBannerGuide")?.addEventListener("click", () => {
+        if (typeof openModal === "function") openModal("modalMobileApp");
+      });
+      document.getElementById("btnIosBannerClose")?.addEventListener("click", () => {
+        banner.remove();
+        try { localStorage.setItem("michufit_ios_install_dismissed_at", String(Date.now())); } catch (_) {}
       });
     })();
 
