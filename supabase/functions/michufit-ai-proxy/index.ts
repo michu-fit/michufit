@@ -205,7 +205,13 @@ Deno.serve(async (req: Request) => {
     }
   }
 
-  const models = ["gemini-2.5-flash", "gemini-3.5-flash", "gemini-3.5-flash-lite"];
+  const models = [
+    "gemini-2.5-flash",
+    "gemini-2.5-flash-lite",
+    "gemini-2.0-flash",
+    "gemini-3.5-flash",
+    "gemini-3.5-flash-lite",
+  ];
   let lastError = "Gemini upstream failed";
   const bodyFatSafetySettings = action === "body_fat_analysis"
     ? [
