@@ -318,7 +318,37 @@
   <script>
     const SUPABASE_URL = "https://awnebrgpbxfrcammoiqe.supabase.co";
     const SUPABASE_KEY = "sb_publishable_rKaJq-0qEzFW0c6WGBjttg_tRtwA1pO";
+    const AUTH_BRIDGE_URL = `${SUPABASE_URL}/functions/v1/michufit-auth`;
+    const SB_JWT_KEY = "michufit_sb_jwt_session_v1";
     const USERS_URL = `${SUPABASE_URL}/rest/v1/michufit_users`;
+
+    async function getAnalyticsSbHeaders() {
+      let token = SUPABASE_KEY;
+      try {
+        const raw = localStorage.getItem(SB_JWT_KEY);
+        if (raw) {
+          const sess = JSON.parse(raw);
+          const nowSec = Math.floor(Date.now() / 1000);
+          if (sess && sess.access_token && (!sess.expires_at || sess.expires_at > nowSec + 120)) {
+            token = sess.access_token;
+          } else if (sess && sess.refresh_token) {
+            const rf = await fetch(AUTH_BRIDGE_URL, {
+              method: "POST",
+              headers: { "Content-Type": "application/json", apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}` },
+              body: JSON.stringify({ action: "refresh", refresh_token: sess.refresh_token })
+            });
+            if (rf.ok) {
+              const rd = await rf.json();
+              if (rd && rd.ok && rd.session && rd.session.access_token) {
+                localStorage.setItem(SB_JWT_KEY, JSON.stringify(rd.session));
+                token = rd.session.access_token;
+              }
+            }
+          }
+        }
+      } catch (_) {}
+      return { apikey: SUPABASE_KEY, Authorization: `Bearer ${token}`, "Cache-Control": "no-store" };
+    }
     const EVENTS_URL = `${SUPABASE_URL}/rest/v1/michufit_analytics_events`;
     const WSP_LINKS_URL = `${SUPABASE_URL}/rest/v1/michufit_whatsapp_links`;
     const WSP_MSGS_URL = `${SUPABASE_URL}/rest/v1/michufit_whatsapp_messages`;
@@ -414,8 +444,9 @@ CREATE POLICY "allow_anon_select_analytics" ON public.michufit_analytics_events 
         if (!tok || !cachedRaw) return false;
         const cached = JSON.parse(cachedRaw);
         if (!cached || cached.role !== "superadmin") return false;
+        const sbHdr = await getAnalyticsSbHeaders();
         const r = await fetch(`${USERS_URL}?id=eq.${encodeURIComponent(cached.id || "u-owner")}&select=id,role,status`, {
-          headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}`, "Cache-Control": "no-store" }
+          headers: sbHdr
         });
         if (!r.ok) return false;
         const rows = await r.json();
@@ -430,8 +461,9 @@ CREATE POLICY "allow_anon_select_analytics" ON public.michufit_analytics_events 
       if (badge) badge.textContent = "⏳ Actualizando datos desde Supabase...";
 
       // 1. Leer usuarios + filas legacy de analytics
+      const sbHdr = await getAnalyticsSbHeaders();
       const uRes = await fetch(`${USERS_URL}?select=id,name,email,role,status,updated_at,user_doc`, {
-        headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}`, "Cache-Control": "no-store" }
+        headers: sbHdr
       });
       const uRows = uRes.ok ? await uRes.json() : [];
       state.legacySessions = (uRows.find(r => r.id === "sys-analytics-sessions")?.user_doc?.sessions) || [];
@@ -442,7 +474,6 @@ CREATE POLICY "allow_anon_select_analytics" ON public.michufit_analytics_events 
       );
 
       // 2. Leer tabla dedicada INSERT-only michufit_analytics_events + tablas de WhatsApp en paralelo
-      const sbHdr = { apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}`, "Cache-Control": "no-store" };
       const [evRes, wlRes, wmRes] = await Promise.all([
         fetch(`${EVENTS_URL}?select=*&order=created_at.desc&limit=5000`, { headers: sbHdr }).catch(() => null),
         fetch(`${WSP_LINKS_URL}?select=id,user_id,user_name,phone,status,linked_at,updated_at&order=updated_at.desc&limit=1000`, { headers: sbHdr }).catch(() => null),
