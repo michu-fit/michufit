@@ -129,6 +129,25 @@
     }
     .svg-chart { width: 100%; height: 220px; display: block; }
     .status-dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; margin-right: 5px; }
+    .user-row-click { cursor: pointer; transition: background 0.15s ease; }
+    .user-row-click:hover { background: rgba(20, 189, 142, 0.10) !important; }
+    .journey-backdrop {
+      position: fixed; inset: 0; background: rgba(3, 10, 14, 0.78); backdrop-filter: blur(5px);
+      display: none; align-items: center; justify-content: center; padding: 18px; z-index: 9999;
+    }
+    .journey-backdrop.open { display: flex; }
+    .journey-modal {
+      width: 100%; max-width: 780px; max-height: 88vh; overflow-y: auto;
+      background: #0e1c21; border: 1px solid rgba(20, 189, 142, 0.35); border-radius: 18px;
+      padding: 20px 22px; box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55); color: var(--text);
+    }
+    .journey-flow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; }
+    .journey-node {
+      display: inline-flex; align-items: center; gap: 5px; padding: 4px 9px; border-radius: 8px;
+      background: rgba(20, 189, 142, 0.12); border: 1px solid rgba(20, 189, 142, 0.3);
+      font-size: 0.75rem; font-weight: 700; color: #e2e8f0;
+    }
+    .journey-arrow { color: var(--text-muted); font-size: 0.78rem; font-weight: 900; }
   </style>
 </head>
 <body>
@@ -282,7 +301,7 @@
         <div class="card-head">
           <div>
             <div class="card-title">🚦 Semáforo de Usuarios y Testers (Retención, Permanencia y Riesgo)</div>
-            <div class="card-sub">Seguimiento individual para los 14 días de Prueba Cerrada y retención en Producción</div>
+            <div class="card-sub">Tocá cualquier usuario para ver su recorrido exacto por pantallas y tiempo en cada sección</div>
           </div>
           <div class="pill-group" id="userFilterPills">
             <button type="button" class="btn active" data-ufilter="all">Todos</button>
@@ -620,8 +639,11 @@ CREATE POLICY "allow_anon_select_analytics" ON public.michufit_analytics_events 
               source: src,
               date: dStr,
               ts,
+              startTs: ts,
               durationSec: 0,
-              meals: 0, photos: 0, steps: 0, menuAi: 0
+              meals: 0, photos: 0, steps: 0, menuAi: 0,
+              tabs: [],
+              actions: []
             };
             sessionsById.set(ev.session_id, sObj);
           }
@@ -630,14 +652,18 @@ CREATE POLICY "allow_anon_select_analytics" ON public.michufit_analytics_events 
             if (ev.user_name) sObj.userName = ev.user_name;
           }
           if (ts > sObj.ts) sObj.ts = ts;
+          if (!sObj.startTs || ts < sObj.startTs) sObj.startTs = ts;
           if (Number(ev.duration_sec) > sObj.durationSec && (ev.event_type === "session_heartbeat" || ev.event_type === "session_end")) {
             sObj.durationSec = Number(ev.duration_sec);
           }
           if (ev.event_type === "tab_view" && ev.screen && Number(ev.duration_sec) > 0) {
-            tabSecs[ev.screen] = (tabSecs[ev.screen] || 0) + Number(ev.duration_sec);
+            const secVal = Number(ev.duration_sec);
+            tabSecs[ev.screen] = (tabSecs[ev.screen] || 0) + secVal;
+            sObj.tabs.push({ screen: ev.screen, sec: secVal, ts });
           }
           if (ev.event_type === "action" && ev.meta && ev.meta.actionName) {
             const ak = ev.meta.actionName;
+            sObj.actions.push({ actionName: ak, ts });
             if (ak in featureCounts) {
               featureCounts[ak]++;
               if (ev.user_id) featureUsers[ak].add(ev.user_id);
@@ -1073,6 +1099,7 @@ CREATE POLICY "allow_anon_select_analytics" ON public.michufit_analytics_events 
         else if (daysSince >= 3) tier = "warn";
 
         return {
+          id: u.id,
           name: u.user_doc?.trackerData?.profile?.name || u.name || "Usuario",
           email: u.email || u.username || "",
           role: u.role || "patient",
@@ -1083,6 +1110,7 @@ CREATE POLICY "allow_anon_select_analytics" ON public.michufit_analytics_events 
           daysSince,
           activeDays: Math.max(activeDaySet.size, mealDays),
           sessions: uSess.length,
+          totalSec,
           avgSec: avgS,
           meals: totalMeals,
           photos: photosCnt,
@@ -1092,6 +1120,9 @@ CREATE POLICY "allow_anon_select_analytics" ON public.michufit_analytics_events 
       }).filter(r => state.userFilter === "all" || r.tier === state.userFilter)
         .sort((a, b) => b.lastSeenTs - a.lastSeenTs);
 
+      window._lastAnalyticsSessByUid = sessByUid;
+      window._lastAnalyticsUserSummary = userSummary;
+
       document.getElementById("usersRetentionTbody").innerHTML = userSummary.map(u => {
         const dotColor = u.tier === "active" ? "#14bd8e" : (u.tier === "warn" ? "#f59e0b" : "#ef4444");
         const stLabel = u.tier === "active" ? "Activo" : (u.tier === "warn" ? "Alerta" : (u.meals === 0 ? "0 comidas" : "Inactivo"));
@@ -1099,9 +1130,9 @@ CREATE POLICY "allow_anon_select_analytics" ON public.michufit_analytics_events 
           ? `<span class="chip" style="background:rgba(37,211,102,0.14);border-color:rgba(37,211,102,0.38);color:#25D366;font-weight:800;">📲 ${u.wspCount} msg${u.wspCount === 1 ? "" : "s"}</span>`
           : `<span style="color:var(--text-muted);">—</span>`;
         return `
-          <tr>
+          <tr class="user-row-click" data-journey-uid="${esc(u.id)}" title="Ver recorrido y tiempo por pantalla de ${esc(u.name)}">
             <td><span class="status-dot" style="background:${dotColor};"></span><strong>${stLabel}</strong></td>
-            <td><strong>${esc(u.name)}</strong><div style="font-size:0.71rem;color:var(--text-muted);">${esc(u.email)}</div></td>
+            <td><strong>${esc(u.name)}</strong> <span style="font-size:0.68rem;color:#14bd8e;font-weight:700;">🧭 recorrido</span><div style="font-size:0.71rem;color:var(--text-muted);">${esc(u.email)}</div></td>
             <td><span class="chip">${esc(u.device)}</span></td>
             <td>${wspCell}</td>
             <td style="color:${dotColor};font-weight:700;">${fmtRel(u.lastSeenTs)}</td>
@@ -1114,6 +1145,131 @@ CREATE POLICY "allow_anon_select_analytics" ON public.michufit_analytics_events 
           </tr>
         `;
       }).join("") || `<tr><td colspan="11" style="text-align:center;color:var(--text-muted);padding:18px;">Sin usuarios en este filtro.</td></tr>`;
+
+      document.querySelectorAll("#usersRetentionTbody [data-journey-uid]").forEach(tr => {
+        tr.addEventListener("click", () => {
+          const uid = tr.getAttribute("data-journey-uid");
+          openUserJourneyModal(uid);
+        });
+      });
+    }
+
+    const JOURNEY_SCREEN_LABELS = {
+      "tab-diary": "🍽️ Diario",
+      "tab-fasting": "⏱️ Ayuno",
+      "tab-progress": "📉 Progreso / Fotos",
+      "tab-report": "📊 Reporte Semanal",
+      "tab-scanner": "📸 Escáner / IA",
+      "tab-calculator": "🧮 Calculadora / Perfil",
+      "tab-admin-coach": "👑 Panel Admin"
+    };
+
+    function fmtScreenName(raw) {
+      return JOURNEY_SCREEN_LABELS[raw] || String(raw || "Pantalla").replace(/^tab-/, "");
+    }
+
+    function fmtDateTimeAr(ts) {
+      if (!ts) return "—";
+      const d = new Date(ts);
+      const dd = String(d.getDate()).padStart(2, "0");
+      const mm = String(d.getMonth() + 1).padStart(2, "0");
+      const hh = String(d.getHours()).padStart(2, "0");
+      const mi = String(d.getMinutes()).padStart(2, "0");
+      return `${dd}/${mm}/${d.getFullYear()} ${hh}:${mi}`;
+    }
+
+    function openUserJourneyModal(uid) {
+      const modal = document.getElementById("userJourneyModal");
+      const bodyEl = document.getElementById("userJourneyBody");
+      const titleEl = document.getElementById("userJourneyTitle");
+      const subEl = document.getElementById("userJourneySub");
+      if (!modal || !bodyEl) return;
+
+      const uInfo = (window._lastAnalyticsUserSummary || []).find(x => x.id === uid);
+      const uSessions = [...((window._lastAnalyticsSessByUid && window._lastAnalyticsSessByUid.get(uid)) || [])]
+        .sort((a, b) => (b.startTs || b.ts || 0) - (a.startTs || a.ts || 0));
+
+      if (titleEl) titleEl.textContent = `🧭 Recorrido de ${uInfo ? uInfo.name : uid}`;
+      if (subEl) subEl.textContent = `${uInfo?.email || ""} • ${uSessions.length} sesiones en los últimos ${state.daysRange} días • Tiempo total: ${fmtDur(uInfo?.totalSec || 0)}`;
+
+      // 1. Agregar tiempo por pantalla para este usuario
+      const perTab = {};
+      let totalTabSecs = 0;
+      uSessions.forEach(s => {
+        (s.tabs || []).forEach(t => {
+          perTab[t.screen] = (perTab[t.screen] || 0) + (t.sec || 0);
+          totalTabSecs += (t.sec || 0);
+        });
+      });
+      const tabRows = Object.entries(perTab).sort((a, b) => b[1] - a[1]);
+
+      const tabBarsHtml = tabRows.length
+        ? tabRows.map(([scr, sec]) => {
+            const pct = totalTabSecs > 0 ? Math.round((sec / totalTabSecs) * 100) : 0;
+            return `
+              <div style="margin-bottom:9px;">
+                <div style="display:flex;justify-content:space-between;font-size:0.8rem;margin-bottom:3px;">
+                  <strong>${esc(fmtScreenName(scr))}</strong>
+                  <span style="color:#14bd8e;font-weight:800;">${fmtDur(sec)} <span style="color:var(--text-muted);font-weight:600;">(${pct}%)</span></span>
+                </div>
+                <div style="height:8px;border-radius:999px;background:rgba(148,163,184,0.14);overflow:hidden;">
+                  <div style="width:${Math.max(3, pct)}%;height:100%;background:linear-gradient(90deg,#14bd8e,#38bdf8);border-radius:999px;"></div>
+                </div>
+              </div>
+            `;
+          }).join("")
+        : `<div style="color:var(--text-muted);font-size:0.82rem;padding:8px 0;">Todavía no hay eventos detallados de pantalla (<code>tab_view</code>) en este período para este usuario.</div>`;
+
+      // 2. Línea de tiempo sesión por sesión
+      const sessListHtml = uSessions.length
+        ? uSessions.slice(0, 40).map(s => {
+            const sortedTabs = [...(s.tabs || [])].sort((a, b) => (a.ts || 0) - (b.ts || 0));
+            const flowHtml = sortedTabs.length
+              ? `<div class="journey-flow">${sortedTabs.map((t, idx) =>
+                  `${idx > 0 ? `<span class="journey-arrow">→</span>` : ""}<span class="journey-node">${esc(fmtScreenName(t.screen))} <span style="color:#14bd8e;">(${fmtDur(t.sec)})</span></span>`
+                ).join("")}</div>`
+              : `<div style="font-size:0.75rem;color:var(--text-muted);margin-top:6px;">Sesión registrada sin cambios de pestaña (permaneció en pantalla inicial).</div>`;
+
+            const badges = [];
+            if (s.meals > 0) badges.push(`🍽️ ${s.meals} comida${s.meals > 1 ? "s" : ""}`);
+            if (s.photos > 0) badges.push(`📸 ${s.photos} foto${s.photos > 1 ? "s" : ""}`);
+            if (s.menuAi > 0) badges.push(`🤖 Menú IA (${s.menuAi})`);
+            if (s.steps > 0) badges.push(`👟 Pasos`);
+
+            return `
+              <div style="background:rgba(255,255,255,0.03);border:1px solid rgba(148,163,184,0.16);border-radius:12px;padding:11px 13px;margin-bottom:9px;">
+                <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;">
+                  <div style="font-size:0.8rem;font-weight:800;">
+                    📅 ${fmtDateTimeAr(s.startTs || s.ts)} <span class="chip" style="margin-left:4px;">${esc(s.device || "—")}</span>
+                  </div>
+                  <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+                    ${badges.map(b => `<span class="chip" style="font-size:0.7rem;">${b}</span>`).join("")}
+                    <span style="font-size:0.78rem;font-weight:900;color:#14bd8e;">⏱️ ${fmtDur(s.durationSec || 0)}</span>
+                  </div>
+                </div>
+                ${flowHtml}
+              </div>
+            `;
+          }).join("")
+        : `<div style="color:var(--text-muted);font-size:0.84rem;text-align:center;padding:18px;">Sin sesiones registradas en los últimos ${state.daysRange} días.</div>`;
+
+      bodyEl.innerHTML = `
+        <div style="background:rgba(20,189,142,0.06);border:1px solid rgba(20,189,142,0.22);border-radius:14px;padding:14px;margin-bottom:16px;">
+          <div style="font-size:0.85rem;font-weight:800;margin-bottom:10px;">⏱️ Tiempo acumulado por pantalla</div>
+          ${tabBarsHtml}
+        </div>
+        <div>
+          <div style="font-size:0.85rem;font-weight:800;margin-bottom:10px;">📜 Recorrido cronológico sesión por sesión (${uSessions.length})</div>
+          ${sessListHtml}
+        </div>
+      `;
+
+      modal.classList.add("open");
+    }
+
+    function closeUserJourneyModal() {
+      const modal = document.getElementById("userJourneyModal");
+      if (modal) modal.classList.remove("open");
     }
 
     // Bind UI controls
@@ -1167,5 +1323,18 @@ CREATE POLICY "allow_anon_select_analytics" ON public.michufit_analytics_events 
       await loadAllAnalyticsData();
     })();
   </script>
+  <!-- Modal de Navegación Individual por Usuario -->
+  <div id="userJourneyModal" class="journey-backdrop" onclick="if(event.target===this) closeUserJourneyModal()">
+    <div class="journey-modal">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:14px;border-bottom:1px solid rgba(148,163,184,0.18);padding-bottom:12px;">
+        <div>
+          <div id="userJourneyTitle" style="font-size:1.1rem;font-weight:900;">🧭 Recorrido del Usuario</div>
+          <div id="userJourneySub" style="font-size:0.78rem;color:var(--text-muted);margin-top:3px;"></div>
+        </div>
+        <button type="button" onclick="closeUserJourneyModal()" style="background:rgba(255,255,255,0.08);border:1px solid rgba(148,163,184,0.25);color:#fff;border-radius:10px;padding:6px 11px;font-weight:800;cursor:pointer;">✕</button>
+      </div>
+      <div id="userJourneyBody"></div>
+    </div>
+  </div>
 </body>
 </html>
