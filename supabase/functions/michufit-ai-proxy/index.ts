@@ -165,23 +165,51 @@ Deno.serve(async (req: Request) => {
   }
 
   const parts: any[] = [{ text: prompt }];
-  if (action === "vision_json") {
-    const cleanB64 = String(body.imageBase64 || "").replace(/^data:[^;]+;base64,/, "").trim();
-    if (!cleanB64 || cleanB64.length > 6_500_000) {
-      return new Response(JSON.stringify({ ok: false, error: "Invalid or oversized imageBase64" }), {
-        status: 400,
-        headers: { ...cors, "Content-Type": "application/json" },
-      });
+  const isVisionAction = action === "vision_json" || action === "body_fat_analysis";
+  if (isVisionAction) {
+    if (Array.isArray(body.images) && body.images.length > 0) {
+      let totalB64Len = 0;
+      for (const img of body.images.slice(0, 6)) {
+        if (!img || typeof img !== "object") continue;
+        const cleanB64 = String(img.base64 || img.imageBase64 || "").replace(/^data:[^;]+;base64,/, "").trim();
+        if (!cleanB64) continue;
+        totalB64Len += cleanB64.length;
+        if (totalB64Len > 7_000_000) {
+          return new Response(JSON.stringify({ ok: false, error: "Combined images payload too large" }), {
+            status: 413,
+            headers: { ...cors, "Content-Type": "application/json" },
+          });
+        }
+        const cleanMime = String(img.mimeType || "image/webp").split(";")[0].trim();
+        if (img.label) {
+          parts.push({ text: `[Foto: ${String(img.label).slice(0, 60)}]` });
+        }
+        parts.push({ inline_data: { mime_type: cleanMime, data: cleanB64 } });
+      }
+      if (parts.length <= 1) {
+        return new Response(JSON.stringify({ ok: false, error: "No valid images provided" }), {
+          status: 400,
+          headers: { ...cors, "Content-Type": "application/json" },
+        });
+      }
+    } else {
+      const cleanB64 = String(body.imageBase64 || "").replace(/^data:[^;]+;base64,/, "").trim();
+      if (!cleanB64 || cleanB64.length > 6_500_000) {
+        return new Response(JSON.stringify({ ok: false, error: "Invalid or oversized imageBase64" }), {
+          status: 400,
+          headers: { ...cors, "Content-Type": "application/json" },
+        });
+      }
+      const cleanMime = String(body.mimeType || "image/jpeg").split(";")[0].trim();
+      parts.push({ inline_data: { mime_type: cleanMime, data: cleanB64 } });
     }
-    const cleanMime = String(body.mimeType || "image/jpeg").split(";")[0].trim();
-    parts.push({ inline_data: { mime_type: cleanMime, data: cleanB64 } });
   }
 
   const models = ["gemini-3.5-flash-lite", "gemini-3.5-flash", "gemini-2.5-flash"];
   for (const model of models) {
     try {
-      const generationConfig: Record<string, unknown> = { temperature: 0.35 };
-      if (action === "vision_json") {
+      const generationConfig: Record<string, unknown> = { temperature: action === "body_fat_analysis" ? 0.25 : 0.35 };
+      if (isVisionAction) {
         generationConfig.responseMimeType = "application/json";
         if (body.schema && typeof body.schema === "object") {
           // Pasar schema limpio si Gemini generateContent lo acepta; si falla, reintentamos sin responseSchema
@@ -222,7 +250,7 @@ Deno.serve(async (req: Request) => {
       const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || "";
       if (!rawText.trim()) continue;
 
-      if (action === "vision_json") {
+      if (isVisionAction) {
         const parsed = safeParseJson(rawText);
         if (parsed) {
           return new Response(JSON.stringify({ ok: true, parsed, modelUsed: model }), {

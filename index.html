@@ -2799,6 +2799,202 @@
       height: 26px;
       fill: #ffffff;
     }
+    /* ===== FOTOS DE PROGRESO, COMPARADOR VISUAL & % GRASA IA ===== */
+    .pp-subtabs {
+      display: flex;
+      gap: 6px;
+      background: var(--bg-elev);
+      padding: 4px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      margin-bottom: 14px;
+      flex-wrap: wrap;
+    }
+    .pp-subtab-btn {
+      flex: 1;
+      min-width: 110px;
+      padding: 8px 10px;
+      border-radius: 9px;
+      border: none;
+      background: transparent;
+      color: var(--text-muted);
+      font-weight: 700;
+      font-size: 0.78rem;
+      cursor: pointer;
+      transition: all 0.18s ease;
+    }
+    .pp-subtab-btn.active {
+      background: var(--accent);
+      color: #062118;
+      box-shadow: 0 2px 8px rgba(20, 189, 142, 0.28);
+    }
+    .pp-pose-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+    @media (max-width: 540px) {
+      .pp-pose-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 7px;
+      }
+    }
+    .pp-pose-slot {
+      position: relative;
+      aspect-ratio: 3 / 4;
+      border-radius: 14px;
+      border: 1.5px dashed var(--border);
+      background: var(--bg-elev);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: border-color 0.2s, transform 0.15s;
+      text-align: center;
+      padding: 8px;
+    }
+    .pp-pose-slot:hover {
+      border-color: var(--accent);
+    }
+    .pp-pose-slot.has-photo {
+      border-style: solid;
+      border-color: var(--accent);
+      padding: 0;
+    }
+    .pp-pose-slot img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+    .pp-pose-badge {
+      position: absolute;
+      bottom: 6px;
+      left: 6px;
+      right: 6px;
+      background: rgba(10, 18, 22, 0.78);
+      color: #f8fafc;
+      font-size: 0.7rem;
+      font-weight: 800;
+      padding: 3px 6px;
+      border-radius: 8px;
+      backdrop-filter: blur(4px);
+      pointer-events: none;
+    }
+    .pp-pose-clear {
+      position: absolute;
+      top: 6px;
+      right: 6px;
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      border: none;
+      background: rgba(239, 68, 68, 0.9);
+      color: #fff;
+      font-size: 0.75rem;
+      font-weight: 900;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 3;
+    }
+    .pp-compare-stage {
+      position: relative;
+      width: 100%;
+      max-width: 440px;
+      aspect-ratio: 3 / 4;
+      margin: 0 auto;
+      border-radius: 16px;
+      overflow: hidden;
+      border: 1.5px solid var(--border);
+      background: #0b1215;
+      user-select: none;
+      touch-action: none;
+      cursor: ew-resize;
+    }
+    .pp-compare-stage img {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      pointer-events: none;
+    }
+    .pp-compare-before-wrap {
+      position: absolute;
+      inset: 0;
+      overflow: hidden;
+      clip-path: inset(0 50% 0 0);
+      pointer-events: none;
+    }
+    .pp-compare-divider {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      left: 50%;
+      width: 3px;
+      background: #ffffff;
+      box-shadow: 0 0 10px rgba(0, 0, 0, 0.65);
+      transform: translateX(-50%);
+      pointer-events: none;
+      z-index: 4;
+    }
+    .pp-compare-handle {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      width: 38px;
+      height: 38px;
+      border-radius: 50%;
+      background: var(--accent);
+      color: #052018;
+      border: 2.5px solid #ffffff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 900;
+      font-size: 0.9rem;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5);
+    }
+    .pp-compare-pill {
+      position: absolute;
+      top: 10px;
+      padding: 4px 9px;
+      border-radius: 999px;
+      background: rgba(10, 18, 22, 0.8);
+      color: #f8fafc;
+      font-size: 0.72rem;
+      font-weight: 800;
+      backdrop-filter: blur(5px);
+      z-index: 5;
+      pointer-events: none;
+    }
+    .pp-side-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      max-width: 660px;
+      margin: 0 auto;
+    }
+    .pp-side-card {
+      position: relative;
+      aspect-ratio: 3 / 4;
+      border-radius: 14px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+      background: #0b1215;
+    }
+    .pp-side-card img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
   </style>
   <script>
     (function () {
@@ -3789,6 +3985,113 @@
               <div class="chart-box" id="measurementsChartContainer"></div>
               <div id="measurementsHistoryList" style="display:flex;flex-direction:column;gap:8px;max-height:240px;overflow-y:auto;"></div>
             </div>
+          </div>
+        </div>
+
+        <!-- CARD 4: FOTOS DE PROGRESO (FRENTE/PERFIL/ESPALDA), COMPARADOR VISUAL Y % GRASA IA -->
+        <div class="card" id="progressPhotosCard" style="grid-column: 1 / -1;">
+          <div class="card-header" style="flex-wrap:wrap;gap:8px;justify-content:space-between;align-items:center;">
+            <div>
+              <div class="card-title">📸 Fotos de Progreso, Comparador Visual y % Grasa IA</div>
+              <small style="color:var(--text-muted);font-size:0.76rem;">
+                Subí hasta 3 poses (Frente, Costado y Espalda) • Compará tu evolución con slider Antes vs Después • Estimá tu % de grasa corporal con Gemini Vision
+              </small>
+            </div>
+            <span id="ppSecurityBadge" style="display:inline-flex;align-items:center;gap:5px;padding:4px 10px;border-radius:999px;font-size:0.72rem;font-weight:800;background:rgba(20,189,142,0.14);color:var(--accent);border:1px solid rgba(20,189,142,0.35);">
+              🔒 Almacenamiento Privado
+            </span>
+          </div>
+
+          <div style="background:var(--bg-elev);border:1px solid var(--border);border-radius:12px;padding:10px 12px;margin-bottom:14px;font-size:0.76rem;color:var(--text-muted);line-height:1.42;">
+            🛡️ <strong style="color:var(--text);">Privacidad & Guía:</strong> Usá ropa deportiva ajustada o traje de baño con buena luz frontal y misma distancia. Las fotos se comprimen en tu dispositivo (~150 KB WebP) y solo vos podés verlas.
+          </div>
+
+          <div class="pp-subtabs" role="tablist">
+            <button type="button" class="pp-subtab-btn active" data-pp-view="upload">📷 Nueva Sesión</button>
+            <button type="button" class="pp-subtab-btn" data-pp-view="compare">↔️ Comparador Antes / Después</button>
+            <button type="button" class="pp-subtab-btn" data-pp-view="history">🧬 Historial & Reportes IA</button>
+          </div>
+
+          <!-- SUBPANEL 1: NUEVA SESIÓN DE FOTOS -->
+          <div id="ppViewUpload">
+            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;">
+              <input type="date" id="ppDateInput" style="padding:8px 11px;border-radius:10px;border:1px solid var(--border);background:var(--bg-card);color:var(--text);font-size:0.84rem;" />
+              <input type="number" id="ppWeightInput" step="0.1" min="35" max="250" inputmode="decimal" placeholder="Peso (kg)" style="width:120px;padding:8px 11px;border-radius:10px;border:1px solid var(--border);background:var(--bg-card);color:var(--text);font-size:0.84rem;" />
+              <input type="text" id="ppNoteInput" maxlength="90" placeholder="Nota opcional (ej: Semana 4, en ayunas)" style="flex:1;min-width:160px;padding:8px 11px;border-radius:10px;border:1px solid var(--border);background:var(--bg-card);color:var(--text);font-size:0.84rem;" />
+            </div>
+
+            <div class="pp-pose-grid">
+              <div class="pp-pose-slot" id="ppSlotFront" data-pose="front">
+                <input type="file" id="ppInputFront" accept="image/*" style="display:none;" />
+                <div class="pp-slot-empty">
+                  <div style="font-size:1.7rem;margin-bottom:4px;">🧍</div>
+                  <div style="font-size:0.78rem;font-weight:800;color:var(--text);">Frente</div>
+                  <div style="font-size:0.68rem;color:var(--text-muted);margin-top:2px;">Tocá para subir</div>
+                </div>
+              </div>
+              <div class="pp-pose-slot" id="ppSlotSide" data-pose="side">
+                <input type="file" id="ppInputSide" accept="image/*" style="display:none;" />
+                <div class="pp-slot-empty">
+                  <div style="font-size:1.7rem;margin-bottom:4px;">🚶</div>
+                  <div style="font-size:0.78rem;font-weight:800;color:var(--text);">Costado</div>
+                  <div style="font-size:0.68rem;color:var(--text-muted);margin-top:2px;">Tocá para subir</div>
+                </div>
+              </div>
+              <div class="pp-pose-slot" id="ppSlotBack" data-pose="back">
+                <input type="file" id="ppInputBack" accept="image/*" style="display:none;" />
+                <div class="pp-slot-empty">
+                  <div style="font-size:1.7rem;margin-bottom:4px;">🔄</div>
+                  <div style="font-size:0.78rem;font-weight:800;color:var(--text);">Espalda</div>
+                  <div style="font-size:0.68rem;color:var(--text-muted);margin-top:2px;">Tocá para subir</div>
+                </div>
+              </div>
+            </div>
+
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button type="button" class="btn" id="btnPpSaveOnly" style="flex:1;min-width:165px;justify-content:center;">
+                💾 Guardar Fotos
+              </button>
+              <button type="button" class="btn btn-primary" id="btnPpSaveAndAi" style="flex:1.4;min-width:210px;justify-content:center;font-weight:800;">
+                ✨ Guardar y Estimar % Grasa IA
+              </button>
+            </div>
+
+            <div id="ppUploadStatus" style="margin-top:10px;font-size:0.8rem;color:var(--text-muted);"></div>
+            <div id="ppLatestAiResult" style="margin-top:12px;"></div>
+          </div>
+
+          <!-- SUBPANEL 2: COMPARADOR VISUAL ANTES VS DESPUÉS -->
+          <div id="ppViewCompare" style="display:none;">
+            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:space-between;margin-bottom:12px;">
+              <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                <button type="button" class="btn btn-sm pp-cmp-pose-btn active" data-cmp-pose="front">🧍 Frente</button>
+                <button type="button" class="btn btn-sm pp-cmp-pose-btn" data-cmp-pose="side">🚶 Costado</button>
+                <button type="button" class="btn btn-sm pp-cmp-pose-btn" data-cmp-pose="back">🔄 Espalda</button>
+              </div>
+              <div style="display:flex;gap:6px;">
+                <button type="button" class="btn btn-sm pp-cmp-mode-btn active" data-cmp-mode="slider">↔️ Slider</button>
+                <button type="button" class="btn btn-sm pp-cmp-mode-btn" data-cmp-mode="side">◫ Lado a Lado</button>
+              </div>
+            </div>
+
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px;">
+              <div>
+                <label for="ppCompareBeforeSelect" style="font-size:0.72rem;font-weight:800;color:var(--text-muted);display:block;margin-bottom:3px;">📅 ANTES (Izquierda)</label>
+                <select id="ppCompareBeforeSelect" style="width:100%;padding:7px 10px;border-radius:10px;border:1px solid var(--border);background:var(--bg-card);color:var(--text);font-size:0.8rem;"></select>
+              </div>
+              <div>
+                <label for="ppCompareAfterSelect" style="font-size:0.72rem;font-weight:800;color:var(--text-muted);display:block;margin-bottom:3px;">📅 DESPUÉS (Derecha)</label>
+                <select id="ppCompareAfterSelect" style="width:100%;padding:7px 10px;border-radius:10px;border:1px solid var(--border);background:var(--bg-card);color:var(--text);font-size:0.8rem;"></select>
+              </div>
+            </div>
+
+            <div id="ppCompareDeltaBanner" style="margin-bottom:12px;"></div>
+            <div id="ppCompareCanvasWrap"></div>
+          </div>
+
+          <!-- SUBPANEL 3: HISTORIAL Y REPORTES DE IA -->
+          <div id="ppViewHistory" style="display:none;">
+            <div id="ppHistoryContainer" style="display:flex;flex-direction:column;gap:10px;"></div>
           </div>
         </div>
       </div>
@@ -5561,15 +5864,113 @@
     const SUPABASE_URL = "https://awnebrgpbxfrcammoiqe.supabase.co";
     const SUPABASE_KEY = "sb_publishable_rKaJq-0qEzFW0c6WGBjttg_tRtwA1pO";
     const SUPABASE_AI_PROXY_URL = "https://awnebrgpbxfrcammoiqe.supabase.co/functions/v1/michufit-ai-proxy";
-    window.callMichuAiProxy = async function (payload, timeoutMs = 24000) {
+    const SUPABASE_AUTH_BRIDGE_URL = "https://awnebrgpbxfrcammoiqe.supabase.co/functions/v1/michufit-auth";
+    const SB_JWT_STORAGE_KEY = "michufit_sb_jwt_session_v1";
+
+    function sbReadJwtSession() {
       try {
-        const res = await sbFetchWithTimeout(SUPABASE_AI_PROXY_URL, {
+        const raw = localStorage.getItem(SB_JWT_STORAGE_KEY);
+        if (!raw) return null;
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed.access_token === "string" && parsed.access_token.length > 20) {
+          return parsed;
+        }
+      } catch (_) {}
+      return null;
+    }
+
+    function sbSaveJwtSession(session) {
+      if (!session || !session.access_token) return;
+      try {
+        localStorage.setItem(SB_JWT_STORAGE_KEY, JSON.stringify({
+          access_token: session.access_token,
+          refresh_token: session.refresh_token || "",
+          expires_at: Number(session.expires_at) || (Math.floor(Date.now() / 1000) + 3500)
+        }));
+      } catch (_) {}
+    }
+
+    function sbClearJwtSession() {
+      try { localStorage.removeItem(SB_JWT_STORAGE_KEY); } catch (_) {}
+    }
+    window.sbClearJwtSession = sbClearJwtSession;
+
+    function sbGetActiveBearerToken() {
+      const sess = sbReadJwtSession();
+      if (sess && sess.access_token) {
+        const nowSec = Math.floor(Date.now() / 1000);
+        if (!sess.expires_at || sess.expires_at > nowSec + 30) {
+          return sess.access_token;
+        }
+      }
+      return SUPABASE_KEY;
+    }
+
+    function sbHasRealJwt() {
+      const tok = sbGetActiveBearerToken();
+      return Boolean(tok && tok !== SUPABASE_KEY);
+    }
+
+    function sbAuthHeaders(extra = {}) {
+      return {
+        "apikey": SUPABASE_KEY,
+        "Authorization": `Bearer ${sbGetActiveBearerToken()}`,
+        ...extra
+      };
+    }
+
+    async function sbEnsureFreshJwt() {
+      const sess = sbReadJwtSession();
+      if (!sess || !sess.refresh_token) return sbGetActiveBearerToken();
+      const nowSec = Math.floor(Date.now() / 1000);
+      if (sess.expires_at && sess.expires_at > nowSec + 240) {
+        return sess.access_token;
+      }
+      try {
+        const res = await sbFetchWithTimeout(SUPABASE_AUTH_BRIDGE_URL, {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
             "apikey": SUPABASE_KEY,
             "Authorization": `Bearer ${SUPABASE_KEY}`
           },
+          body: JSON.stringify({ action: "refresh", refresh_token: sess.refresh_token })
+        }, 10000);
+        if (res.ok) {
+          const data = await res.json();
+          if (data && data.ok && data.session && data.session.access_token) {
+            sbSaveJwtSession(data.session);
+            return data.session.access_token;
+          }
+        }
+      } catch (_) {}
+      return sbGetActiveBearerToken();
+    }
+
+    async function sbCallAuthBridge(payload, timeoutMs = 15000) {
+      try {
+        const res = await sbFetchWithTimeout(SUPABASE_AUTH_BRIDGE_URL, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "apikey": SUPABASE_KEY,
+            "Authorization": `Bearer ${SUPABASE_KEY}`
+          },
+          body: JSON.stringify(payload || {})
+        }, timeoutMs);
+        const data = await res.json().catch(() => null);
+        return { httpStatus: res.status, data };
+      } catch (_) {
+        return { httpStatus: 0, data: null };
+      }
+    }
+
+    window.callMichuAiProxy = async function (payload, timeoutMs = 24000) {
+      try {
+        await sbEnsureFreshJwt();
+        const res = await sbFetchWithTimeout(SUPABASE_AI_PROXY_URL, {
+          method: "POST",
+          headers: sbAuthHeaders({ "Content-Type": "application/json" }),
           body: JSON.stringify(payload || {})
         }, timeoutMs);
         if (!res.ok) return null;
@@ -5768,15 +6169,12 @@
     }
 
     async function sbFetchUsersByIds(idsList) {
+      await sbEnsureFreshJwt();
       const cleanIds = Array.from(new Set((idsList || []).filter(Boolean)));
       if (cleanIds.length === 0) return sbFetchAllUsers();
       const inClause = cleanIds.map(id => encodeURIComponent(id)).join(",");
       const res = await sbFetchWithTimeout(`${SUPABASE_TABLE_URL}?id=in.(${inClause})&select=*`, {
-        headers: {
-          "apikey": SUPABASE_KEY,
-          "Authorization": `Bearer ${SUPABASE_KEY}`,
-          "Cache-Control": "no-store"
-        }
+        headers: sbAuthHeaders({ "Cache-Control": "no-store" })
       }, 30000);
       if (!res.ok) throw new Error("Supabase targeted fetch error " + res.status);
       const rows = await res.json();
@@ -5784,12 +6182,9 @@
     }
 
     async function sbFetchAllUsers() {
+      await sbEnsureFreshJwt();
       const res = await sbFetchWithTimeout(`${SUPABASE_TABLE_URL}?select=*`, {
-        headers: {
-          "apikey": SUPABASE_KEY,
-          "Authorization": `Bearer ${SUPABASE_KEY}`,
-          "Cache-Control": "no-store"
-        }
+        headers: sbAuthHeaders({ "Cache-Control": "no-store" })
       }, 30000);
       if (!res.ok) throw new Error("Supabase fetch error " + res.status);
       const rows = await res.json();
@@ -5889,6 +6284,7 @@
     }
 
     async function sbUpsertUser(u) {
+      await sbEnsureFreshJwt();
       const row = {
         id: u.id,
         username: u.username || "",
@@ -5901,24 +6297,20 @@
       };
       const res = await sbFetchWithTimeout(SUPABASE_TABLE_URL, {
         method: "POST",
-        headers: {
-          "apikey": SUPABASE_KEY,
-          "Authorization": `Bearer ${SUPABASE_KEY}`,
+        headers: sbAuthHeaders({
           "Content-Type": "application/json",
           "Prefer": "resolution=merge-duplicates,return=minimal"
-        },
+        }),
         body: JSON.stringify([row])
       }, 30000);
       if (!res.ok) throw new Error("Supabase upsert error " + res.status);
     }
 
     async function sbDeleteUser(uid) {
+      await sbEnsureFreshJwt();
       const res = await sbFetchWithTimeout(`${SUPABASE_TABLE_URL}?id=eq.${encodeURIComponent(uid)}`, {
         method: "DELETE",
-        headers: {
-          "apikey": SUPABASE_KEY,
-          "Authorization": `Bearer ${SUPABASE_KEY}`
-        }
+        headers: sbAuthHeaders()
       }, 30000);
       if (!res.ok) throw new Error("Supabase delete error " + res.status);
     }
@@ -6449,8 +6841,47 @@
           if (!ident || !pwd) {
             return sbJsonResponse({ ok: false, error: "Ingresá tu email y contraseña." }, 400);
           }
-          const users = await sbFetchAllUsers();
           const pwdHash = sbHashPassword(pwd);
+
+          // Fase de Seguridad #1: Intentar login server-side vía Edge Function `michufit-auth` (emite JWT real Supabase Auth)
+          const bridgeRes = await sbCallAuthBridge({
+            action: "login",
+            identifier: ident,
+            passwordHash: pwdHash
+          }, 12000);
+          if (bridgeRes.httpStatus === 401 || bridgeRes.httpStatus === 403) {
+            return sbJsonResponse({ ok: false, error: (bridgeRes.data && bridgeRes.data.error) || "Email o contraseña incorrectos." }, bridgeRes.httpStatus);
+          }
+          if (bridgeRes.httpStatus === 200 && bridgeRes.data && bridgeRes.data.ok && bridgeRes.data.user) {
+            if (bridgeRes.data.session) sbSaveJwtSession(bridgeRes.data.session);
+            const matched = bridgeRes.data.user;
+            if (matched.status === "pending_email") {
+              const otpCode = String(Math.floor(100000 + Math.random() * 900000));
+              matched.otpCodeHash = sbHashPassword(otpCode);
+              matched.otpExpiresAt = Date.now() + 15 * 60 * 1000;
+              await sbUpsertUser(matched);
+              await sbSendOtpEmailToUser(matched.email, matched.name, otpCode, "verify", [matched]);
+              return sbJsonResponse({
+                ok: true,
+                requiresEmailOtp: true,
+                email: matched.email,
+                name: matched.name
+              });
+            }
+            const token = `sb_tok__${matched.id}__${Date.now()}`;
+            localStorage.setItem("michufit_auth_uid", matched.id);
+            return sbJsonResponse({
+              ok: true,
+              token,
+              authMode: "supabase_jwt",
+              user: sbSanitizeUser([matched], matched),
+              pendingApproval: matched.status !== "approved",
+              data: matched.status === "approved" ? matched.trackerData : null
+            });
+          }
+
+          // Fallback de transición (solo mientras michufit-auth no esté desplegada en Supabase)
+          const users = await sbFetchAllUsers();
           const matched = users.find(u => {
             const em = (u.email || "").trim().toLowerCase();
             const un = (u.username || "").trim().toLowerCase();
@@ -6905,6 +7336,7 @@
         // 5. POST /api/auth/logout
         if (method === "POST" && path.endsWith("/api/auth/logout")) {
           localStorage.removeItem("michufit_auth_uid");
+          sbClearJwtSession();
           return sbJsonResponse({ ok: true });
         }
 
@@ -6946,6 +7378,7 @@
 
           await sbDeleteUser(actorUid);
           localStorage.removeItem("michufit_auth_uid");
+          sbClearJwtSession();
           return sbJsonResponse({ ok: true });
         }
 
@@ -12778,6 +13211,9 @@
 
       renderWeeklyExecutiveReport();
       renderBodyMeasurementsSection();
+      if (typeof window.renderProgressPhotosSection === "function") {
+        window.renderProgressPhotosSection();
+      }
     }
 
     let _weeklyExecOffset = 0;
@@ -21470,6 +21906,7 @@ Respondé en español rioplatense ("vos"), en 2 a 3 oraciones cortas y contunden
         inspectedUserInfo = null;
         localStorage.removeItem("michufit_auth_token");
         localStorage.removeItem("michufit_auth_uid");
+        if (typeof window.sbClearJwtSession === "function") window.sbClearJwtSession();
         localStorage.removeItem("michufit_cached_user_info");
         localStorage.removeItem("michufit_theme");
         applyAppTheme("light", { persist: false });
@@ -30544,6 +30981,888 @@ Respondé en español rioplatense ("vos"), en 2 a 3 oraciones cortas y contunden
 
     // Inicializar aplicación
     loadFromServer();
+  </script>
+  <script>
+    // =========================================================================
+    // FOTOS DE PROGRESO (FRENTE / COSTADO / ESPALDA), COMPARADOR VISUAL & % GRASA IA
+    // Almacenamiento privado en Supabase Storage (progress-photos) + caché IndexedDB
+    // =========================================================================
+    (function () {
+      const PP_BUCKET = "progress-photos";
+      const PP_IDB_NAME = "michufit_progress_photos_db";
+      const PP_IDB_STORE = "photos";
+      const POSE_LABELS = { front: "Frente", side: "Costado", back: "Espalda" };
+      const POSE_ICONS = { front: "🧍", side: "🚶", back: "🔄" };
+
+      const draftPoses = { front: null, side: null, back: null }; // { dataUrl, blob, mimeType, sizeKb }
+      const signedUrlCache = new Map(); // path -> { url, exp }
+      let activeSubView = "upload";
+      let comparePose = "front";
+      let compareMode = "slider";
+      let sliderPercent = 50;
+      let ppInitialized = false;
+
+      function esc(str) {
+        if (typeof escapeHtml === "function") return escapeHtml(str);
+        return String(str == null ? "" : str)
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;")
+          .replace(/'/g, "&#39;");
+      }
+
+      function getLocalTodayKey() {
+        const d = new Date();
+        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+      }
+
+      function getCurrentUserIdSafe() {
+        return (
+          (typeof currentUser !== "undefined" && currentUser && currentUser.id) ||
+          localStorage.getItem("michufit_auth_uid") ||
+          "local-user"
+        );
+      }
+
+      function ensureProgressPhotosArray() {
+        if (typeof state === "undefined" || !state) return [];
+        if (!Array.isArray(state.progressPhotos)) state.progressPhotos = [];
+        return state.progressPhotos;
+      }
+
+      // --- IndexedDB local cache (instant load + offline resilience) ---
+      function openPhotosDb() {
+        return new Promise((resolve, reject) => {
+          if (!window.indexedDB) return resolve(null);
+          const req = indexedDB.open(PP_IDB_NAME, 1);
+          req.onupgradeneeded = () => {
+            const db = req.result;
+            if (!db.objectStoreNames.contains(PP_IDB_STORE)) {
+              db.createObjectStore(PP_IDB_STORE, { keyPath: "path" });
+            }
+          };
+          req.onsuccess = () => resolve(req.result);
+          req.onerror = () => resolve(null);
+        });
+      }
+
+      async function idbPutPhoto(path, dataUrl) {
+        try {
+          const db = await openPhotosDb();
+          if (!db) return;
+          await new Promise((resolve) => {
+            const tx = db.transaction(PP_IDB_STORE, "readwrite");
+            tx.objectStore(PP_IDB_STORE).put({ path, dataUrl, ts: Date.now() });
+            tx.oncomplete = resolve;
+            tx.onerror = resolve;
+          });
+        } catch (_) {}
+      }
+
+      async function idbGetPhoto(path) {
+        try {
+          const db = await openPhotosDb();
+          if (!db) return null;
+          return await new Promise((resolve) => {
+            const tx = db.transaction(PP_IDB_STORE, "readonly");
+            const req = tx.objectStore(PP_IDB_STORE).get(path);
+            req.onsuccess = () => resolve(req.result ? req.result.dataUrl : null);
+            req.onerror = () => resolve(null);
+          });
+        } catch (_) {
+          return null;
+        }
+      }
+
+      async function idbDeletePhoto(path) {
+        try {
+          const db = await openPhotosDb();
+          if (!db) return;
+          await new Promise((resolve) => {
+            const tx = db.transaction(PP_IDB_STORE, "readwrite");
+            tx.objectStore(PP_IDB_STORE).delete(path);
+            tx.oncomplete = resolve;
+            tx.onerror = resolve;
+          });
+        } catch (_) {}
+      }
+
+      // --- Compresión client-side a WebP (~1200px, ~150 KB) ---
+      function compressImageFile(file, maxDim = 1200, quality = 0.8) {
+        return new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onerror = () => reject(new Error("No se pudo leer la imagen."));
+          reader.onload = () => {
+            const img = new Image();
+            img.onerror = () => reject(new Error("Formato de imagen inválido."));
+            img.onload = () => {
+              let w = img.naturalWidth || img.width;
+              let h = img.naturalHeight || img.height;
+              if (w > maxDim || h > maxDim) {
+                const ratio = Math.min(maxDim / w, maxDim / h);
+                w = Math.round(w * ratio);
+                h = Math.round(h * ratio);
+              }
+              const canvas = document.createElement("canvas");
+              canvas.width = w;
+              canvas.height = h;
+              const ctx = canvas.getContext("2d");
+              ctx.drawImage(img, 0, 0, w, h);
+
+              let mimeType = "image/webp";
+              let dataUrl = canvas.toDataURL("image/webp", quality);
+              if (!dataUrl || !dataUrl.startsWith("data:image/webp")) {
+                mimeType = "image/jpeg";
+                dataUrl = canvas.toDataURL("image/jpeg", 0.82);
+              }
+
+              // Convertir dataURL a Blob para subir directo a Supabase Storage
+              const parts = dataUrl.split(",");
+              const bin = atob(parts[1]);
+              const bytes = new Uint8Array(bin.length);
+              for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+              const blob = new Blob([bytes], { type: mimeType });
+              resolve({
+                dataUrl,
+                blob,
+                mimeType,
+                sizeKb: Math.max(1, Math.round(blob.size / 1024))
+              });
+            };
+            img.src = reader.result;
+          };
+          reader.readAsDataURL(file);
+        });
+      }
+
+      // --- Supabase Private Storage Upload & Signed URL ---
+      async function uploadPoseToCloudStorage(path, blob, mimeType) {
+        if (typeof SUPABASE_URL === "undefined" || typeof sbAuthHeaders !== "function") {
+          return false;
+        }
+        try {
+          if (typeof sbEnsureFreshJwt === "function") await sbEnsureFreshJwt();
+          const url = `${SUPABASE_URL}/storage/v1/object/${PP_BUCKET}/${path.split("/").map(encodeURIComponent).join("/")}`;
+          const res = await fetch(url, {
+            method: "POST",
+            headers: sbAuthHeaders({
+              "Content-Type": mimeType || "image/webp",
+              "x-upsert": "true"
+            }),
+            body: blob
+          });
+          return res.ok;
+        } catch (_) {
+          return false;
+        }
+      }
+
+      async function deletePoseFromCloudStorage(path) {
+        if (!path || typeof SUPABASE_URL === "undefined" || typeof sbAuthHeaders !== "function") return;
+        try {
+          if (typeof sbEnsureFreshJwt === "function") await sbEnsureFreshJwt();
+          const url = `${SUPABASE_URL}/storage/v1/object/${PP_BUCKET}/${path.split("/").map(encodeURIComponent).join("/")}`;
+          await fetch(url, {
+            method: "DELETE",
+            headers: sbAuthHeaders()
+          });
+        } catch (_) {}
+      }
+
+      async function resolvePhotoUrl(poseMeta) {
+        if (!poseMeta || !poseMeta.path) return null;
+        const path = poseMeta.path;
+        // 1. Revisar caché local IndexedDB primero (instantáneo)
+        const localDataUrl = await idbGetPhoto(path);
+        if (localDataUrl) return localDataUrl;
+
+        // 2. Revisar caché de Signed URLs en memoria
+        const cached = signedUrlCache.get(path);
+        if (cached && cached.exp > Date.now()) return cached.url;
+
+        // 3. Solicitar Signed URL temporal (1 hora) al bucket privado de Supabase Storage
+        if (typeof SUPABASE_URL !== "undefined" && typeof sbAuthHeaders === "function") {
+          try {
+            if (typeof sbEnsureFreshJwt === "function") await sbEnsureFreshJwt();
+            const signUrl = `${SUPABASE_URL}/storage/v1/object/sign/${PP_BUCKET}/${path.split("/").map(encodeURIComponent).join("/")}`;
+            const res = await fetch(signUrl, {
+              method: "POST",
+              headers: sbAuthHeaders({ "Content-Type": "application/json" }),
+              body: JSON.stringify({ expiresIn: 3600 })
+            });
+            if (res.ok) {
+              const data = await res.json();
+              const signedPath = data && (data.signedURL || data.signedUrl);
+              if (signedPath) {
+                const fullUrl = signedPath.startsWith("http")
+                  ? signedPath
+                  : `${SUPABASE_URL}/storage/v1${signedPath.startsWith("/") ? "" : "/"}${signedPath}`;
+                signedUrlCache.set(path, { url: fullUrl, exp: Date.now() + 50 * 60 * 1000 });
+                return fullUrl;
+              }
+            }
+          } catch (_) {}
+        }
+        return null;
+      }
+
+      async function urlToBase64Image(src) {
+        if (!src) return null;
+        if (src.startsWith("data:image/")) {
+          const mime = src.slice(5, src.indexOf(";")) || "image/webp";
+          return { base64: src.split(",")[1], mimeType: mime };
+        }
+        try {
+          const res = await fetch(src);
+          const blob = await res.blob();
+          return await new Promise((resolve) => {
+            const r = new FileReader();
+            r.onload = () => {
+              const d = String(r.result || "");
+              resolve({ base64: d.split(",")[1] || "", mimeType: blob.type || "image/webp" });
+            };
+            r.onerror = () => resolve(null);
+            r.readAsDataURL(blob);
+          });
+        } catch (_) {
+          return null;
+        }
+      }
+
+      // --- Render Slots de Carga ---
+      function renderDraftSlots() {
+        ["front", "side", "back"].forEach((pose) => {
+          const slotId = pose === "front" ? "ppSlotFront" : pose === "side" ? "ppSlotSide" : "ppSlotBack";
+          const slot = document.getElementById(slotId);
+          if (!slot) return;
+          const draft = draftPoses[pose];
+          const inputId = pose === "front" ? "ppInputFront" : pose === "side" ? "ppInputSide" : "ppInputBack";
+          let fileInput = document.getElementById(inputId);
+
+          if (draft && draft.dataUrl) {
+            slot.classList.add("has-photo");
+            slot.innerHTML = `
+              <img src="${draft.dataUrl}" alt="${esc(POSE_LABELS[pose])}" />
+              <button type="button" class="pp-pose-clear" data-clear-pose="${pose}" title="Quitar foto">✕</button>
+              <div class="pp-pose-badge">${POSE_ICONS[pose]} ${POSE_LABELS[pose]} • ${draft.sizeKb} KB</div>
+            `;
+            if (fileInput) slot.appendChild(fileInput);
+          } else {
+            slot.classList.remove("has-photo");
+            slot.innerHTML = `
+              <div class="pp-slot-empty">
+                <div style="font-size:1.7rem;margin-bottom:4px;">${POSE_ICONS[pose]}</div>
+                <div style="font-size:0.78rem;font-weight:800;color:var(--text);">${POSE_LABELS[pose]}</div>
+                <div style="font-size:0.68rem;color:var(--text-muted);margin-top:2px;">Tocá para subir</div>
+              </div>
+            `;
+            if (fileInput) slot.appendChild(fileInput);
+          }
+        });
+      }
+
+      function getLatestNavyBodyFat() {
+        try {
+          if (typeof state === "undefined" || !state || !Array.isArray(state.bodyMeasurements) || !state.bodyMeasurements.length) {
+            return null;
+          }
+          const sorted = [...state.bodyMeasurements].sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")));
+          const latest = sorted[0];
+          if (latest && Number.isFinite(Number(latest.bodyFatPct))) {
+            return { pct: Number(latest.bodyFatPct), date: latest.date, waist: latest.waist, neck: latest.neck, hip: latest.hip };
+          }
+        } catch (_) {}
+        return null;
+      }
+
+      // --- Render Tarjeta de Diagnóstico % Grasa IA ---
+      function buildAiAnalysisCardHtml(ai, sessionDate) {
+        if (!ai) return "";
+        const est = Number(ai.fatPctEstimate || ((Number(ai.fatPctMin) + Number(ai.fatPctMax)) / 2) || 0);
+        const minP = Number(ai.fatPctMin || Math.max(4, est - 1.5)).toFixed(1);
+        const maxP = Number(ai.fatPctMax || Math.min(55, est + 1.5)).toFixed(1);
+        const obsList = Array.isArray(ai.visualObservations) ? ai.visualObservations : [];
+        const recList = Array.isArray(ai.recommendations) ? ai.recommendations : [];
+        const navyLine = ai.navyFormulaPct
+          ? `<span style="font-size:0.74rem;padding:3px 8px;border-radius:999px;background:rgba(56,189,248,0.14);color:#38bdf8;font-weight:700;">📏 U.S. Navy: ${Number(ai.navyFormulaPct).toFixed(1)}%</span>`
+          : "";
+
+        return `
+          <div style="background:linear-gradient(145deg, rgba(20,189,142,0.10), rgba(15,23,42,0.35));border:1.5px solid rgba(20,189,142,0.35);border-radius:14px;padding:14px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
+              <div>
+                <div style="font-size:0.74rem;font-weight:800;color:var(--accent);text-transform:uppercase;letter-spacing:0.04em;">
+                  ✨ Estimación Visual de % de Grasa (Gemini IA) ${sessionDate ? `• ${esc(sessionDate)}` : ""}
+                </div>
+                <div style="display:flex;align-items:baseline;gap:8px;margin-top:3px;flex-wrap:wrap;">
+                  <span style="font-size:1.65rem;font-weight:900;color:var(--text);">${est.toFixed(1)}%</span>
+                  <span style="font-size:0.82rem;color:var(--text-muted);font-weight:700;">Rango estimado: ${minP}% – ${maxP}%</span>
+                </div>
+              </div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+                <span style="font-size:0.75rem;padding:4px 10px;border-radius:999px;background:var(--accent);color:#052018;font-weight:900;">
+                  ${esc(ai.category || "Estimación Visual")}
+                </span>
+                ${navyLine}
+              </div>
+            </div>
+
+            ${ai.progressComparison ? `
+              <div style="background:var(--bg-card);border-left:3px solid var(--accent);padding:8px 10px;border-radius:8px;font-size:0.8rem;margin-bottom:9px;line-height:1.42;">
+                <strong>📈 Evolución observada:</strong> ${esc(ai.progressComparison)}
+              </div>
+            ` : ""}
+
+            ${obsList.length ? `
+              <div style="font-size:0.79rem;margin-bottom:8px;">
+                <strong style="color:var(--text);display:block;margin-bottom:4px;">👁️ Observaciones visuales:</strong>
+                <ul style="margin:0;padding-left:18px;color:var(--text-muted);line-height:1.45;">
+                  ${obsList.map(o => `<li>${esc(o)}</li>`).join("")}
+                </ul>
+              </div>
+            ` : ""}
+
+            ${recList.length ? `
+              <div style="font-size:0.79rem;margin-bottom:8px;">
+                <strong style="color:var(--text);display:block;margin-bottom:4px;">🎯 Próximos pasos sugeridos:</strong>
+                <ul style="margin:0;padding-left:18px;color:var(--text-muted);line-height:1.45;">
+                  ${recList.map(r => `<li>${esc(r)}</li>`).join("")}
+                </ul>
+              </div>
+            ` : ""}
+
+            <div style="font-size:0.7rem;color:var(--text-muted);border-top:1px dashed var(--border);padding-top:7px;line-height:1.38;">
+              ⚕️ ${esc(ai.disclaimer || "Estimación visual orientativa generada con IA. No reemplaza evaluación médica, antropometría ni estudio DEXA.")}
+            </div>
+          </div>
+        `;
+      }
+
+      // --- Llamada a Gemini Vision vía michufit-ai-proxy ---
+      async function runBodyFatAiOnSession(session) {
+        if (typeof window.callMichuAiProxy !== "function") {
+          throw new Error("El proxy de IA no está disponible.");
+        }
+        const imagesPayload = [];
+        for (const pose of ["front", "side", "back"]) {
+          if (session.poses && session.poses[pose]) {
+            const src = await resolvePhotoUrl(session.poses[pose]);
+            const b64Obj = await urlToBase64Image(src);
+            if (b64Obj && b64Obj.base64) {
+              imagesPayload.push({
+                label: POSE_LABELS[pose],
+                base64: b64Obj.base64,
+                mimeType: b64Obj.mimeType
+              });
+            }
+          }
+        }
+        if (!imagesPayload.length) {
+          throw new Error("No se encontraron fotos disponibles para analizar.");
+        }
+
+        const prof = (typeof state !== "undefined" && state && state.profile) ? state.profile : {};
+        const navy = getLatestNavyBodyFat();
+        const allSessions = ensureProgressPhotosArray()
+          .filter(s => s.id !== session.id && s.aiAnalysis && s.date <= session.date)
+          .sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")));
+        const prevSession = allSessions[0] || null;
+
+        const prompt = `Sos un especialista en composición corporal y nutrición deportiva. Analizá las fotos de progreso físico adjuntas (poses: ${imagesPayload.map(i => i.label).join(", ")}) para dar una estimación orientativa y respetuosa del porcentaje de grasa corporal.
+
+Datos biométricos del usuario:
+- Sexo: ${prof.sex === "female" ? "Femenino" : "Masculino"}
+- Edad: ${prof.age || "No informada"} años
+- Altura: ${prof.height || "No informada"} cm
+- Peso en esta sesión (${session.date}): ${session.weight || prof.weight || "No informado"} kg
+${navy ? `- Último cálculo U.S. Navy (${navy.date}): ${navy.pct.toFixed(1)}% (Cintura: ${navy.waist || "-"} cm, Cuello: ${navy.neck || "-"} cm)` : "- Sin mediciones U.S. Navy registradas aún"}
+${prevSession ? `- Sesión anterior (${prevSession.date}): Peso ${prevSession.weight || "-"} kg, Grasa IA estimada: ${prevSession.aiAnalysis.fatPctEstimate}% (${prevSession.aiAnalysis.category})` : "- Es la primera sesión analizada"}
+
+Devolvé ÚNICAMENTE un JSON válido con esta estructura exacta (en español rioplatense claro, motivador y profesional):
+{
+  "fatPctMin": number (ej: 16.5),
+  "fatPctMax": number (ej: 19.0),
+  "fatPctEstimate": number (punto medio estimado, ej: 17.8),
+  "category": string (ej: "Atlético", "Fitness", "Saludable / Promedio", "Elevado"),
+  "confidence": string ("alta", "media-alta" o "media"),
+  "visualObservations": [string, string, string] (3 observaciones concretas y constructivas sobre postura, distribución adiposa, definición muscular o simetría),
+  "progressComparison": string (comparación motivadora respecto a la sesión anterior o línea base si es la primera),
+  "recommendations": [string, string] (2 recomendaciones prácticas de entrenamiento/nutrición para mejorar composición corporal),
+  "disclaimer": "Estimación visual orientativa generada con IA. No reemplaza evaluación médica, antropometría ni estudio DEXA."
+}`;
+
+        const res = await window.callMichuAiProxy({
+          action: "body_fat_analysis",
+          prompt,
+          images: imagesPayload
+        }, 45000);
+
+        if (!res || !res.ok || !res.parsed) {
+          throw new Error("Gemini no pudo completar el análisis visual en este momento. Intentá nuevamente.");
+        }
+        const parsed = res.parsed;
+        parsed.navyFormulaPct = navy ? navy.pct : null;
+        parsed.analyzedAt = new Date().toISOString();
+        parsed.modelUsed = res.modelUsed || "gemini";
+        return parsed;
+      }
+
+      // --- Guardar Sesión (Fotos + opcional Análisis IA) ---
+      async function saveCurrentPhotoSession(runAi) {
+        const hasAny = Boolean(draftPoses.front || draftPoses.side || draftPoses.back);
+        const statusEl = document.getElementById("ppUploadStatus");
+        const aiBox = document.getElementById("ppLatestAiResult");
+        if (!hasAny) {
+          if (statusEl) statusEl.innerHTML = `<span style="color:var(--danger);font-weight:700;">⚠️ Subí al menos 1 foto (Frente, Costado o Espalda) antes de guardar.</span>`;
+          return;
+        }
+
+        const dateVal = (document.getElementById("ppDateInput")?.value || getLocalTodayKey()).trim();
+        const weightRaw = String(document.getElementById("ppWeightInput")?.value || "").replace(",", ".");
+        const weightVal = weightRaw ? Number(weightRaw) : (state?.profile?.weight ? Number(state.profile.weight) : null);
+        const noteVal = (document.getElementById("ppNoteInput")?.value || "").trim().slice(0, 90);
+        const uid = getCurrentUserIdSafe();
+        const ts = Date.now();
+
+        const btnSave = document.getElementById("btnPpSaveOnly");
+        const btnAi = document.getElementById("btnPpSaveAndAi");
+        if (btnSave) btnSave.disabled = true;
+        if (btnAi) btnAi.disabled = true;
+
+        try {
+          if (statusEl) statusEl.innerHTML = `⏳ Guardando fotos comprimidas en almacenamiento privado...`;
+          const posesMeta = {};
+          let cloudUploads = 0;
+
+          for (const pose of ["front", "side", "back"]) {
+            const draft = draftPoses[pose];
+            if (!draft) continue;
+            const ext = draft.mimeType === "image/jpeg" ? "jpg" : "webp";
+            const storagePath = `${uid}/${dateVal}_${pose}_${ts}.${ext}`;
+            await idbPutPhoto(storagePath, draft.dataUrl);
+            const uploaded = await uploadPoseToCloudStorage(storagePath, draft.blob, draft.mimeType);
+            if (uploaded) cloudUploads++;
+            posesMeta[pose] = {
+              path: storagePath,
+              cloud: uploaded,
+              sizeKb: draft.sizeKb
+            };
+          }
+
+          const newSession = {
+            id: `pp-${ts}`,
+            date: dateVal,
+            weight: Number.isFinite(weightVal) ? Number(weightVal.toFixed(1)) : null,
+            note: noteVal,
+            poses: posesMeta,
+            aiAnalysis: null,
+            createdAt: new Date().toISOString()
+          };
+
+          const list = ensureProgressPhotosArray();
+          list.unshift(newSession);
+          list.sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")) || String(b.id || "").localeCompare(String(a.id || "")));
+          if (typeof saveState === "function") saveState();
+
+          if (runAi) {
+            if (statusEl) statusEl.innerHTML = `🧠 Analizando tus poses y datos biométricos con Gemini Vision...`;
+            try {
+              const aiResult = await runBodyFatAiOnSession(newSession);
+              newSession.aiAnalysis = aiResult;
+              if (typeof saveState === "function") saveState();
+              if (aiBox) aiBox.innerHTML = buildAiAnalysisCardHtml(aiResult, newSession.date);
+              if (statusEl) {
+                statusEl.innerHTML = `<span style="color:var(--accent);font-weight:700;">✅ Sesión guardada (${cloudUploads > 0 ? "nube privada + local" : "guardado local"}) y % de grasa estimado con IA.</span>`;
+              }
+            } catch (aiErr) {
+              if (statusEl) {
+                statusEl.innerHTML = `<span style="color:#f59e0b;font-weight:700;">✅ Fotos guardadas, pero la IA devolvió aviso: ${esc(aiErr.message || "Error temporal")}</span>`;
+              }
+            }
+          } else {
+            if (statusEl) {
+              statusEl.innerHTML = `<span style="color:var(--accent);font-weight:700;">✅ Sesión del ${esc(dateVal)} guardada (${cloudUploads > 0 ? "🔒 nube privada sincronizada" : "📱 guardada en este dispositivo"}).</span>`;
+            }
+          }
+
+          // Limpiar borrador
+          draftPoses.front = null;
+          draftPoses.side = null;
+          draftPoses.back = null;
+          if (document.getElementById("ppNoteInput")) document.getElementById("ppNoteInput").value = "";
+          renderDraftSlots();
+          renderCompareView();
+          renderHistoryView();
+        } catch (err) {
+          if (statusEl) statusEl.innerHTML = `<span style="color:var(--danger);font-weight:700;">❌ ${esc(err.message || "Error al guardar sesión")}</span>`;
+        } finally {
+          if (btnSave) btnSave.disabled = false;
+          if (btnAi) btnAi.disabled = false;
+        }
+      }
+
+      // --- Render Comparador Visual Antes vs Después ---
+      async function renderCompareView() {
+        const beforeSel = document.getElementById("ppCompareBeforeSelect");
+        const afterSel = document.getElementById("ppCompareAfterSelect");
+        const deltaEl = document.getElementById("ppCompareDeltaBanner");
+        const wrap = document.getElementById("ppCompareCanvasWrap");
+        if (!beforeSel || !afterSel || !wrap) return;
+
+        const sessions = ensureProgressPhotosArray()
+          .filter(s => s && s.poses && s.poses[comparePose])
+          .sort((a, b) => String(a.date || "").localeCompare(String(b.date || "")));
+
+        if (sessions.length < 2) {
+          beforeSel.innerHTML = `<option value="">Necesitás al menos 2 sesiones</option>`;
+          afterSel.innerHTML = `<option value="">Necesitás al menos 2 sesiones</option>`;
+          if (deltaEl) deltaEl.innerHTML = "";
+          wrap.innerHTML = `
+            <div style="text-align:center;padding:28px 16px;background:var(--bg-elev);border:1px dashed var(--border);border-radius:14px;color:var(--text-muted);font-size:0.84rem;">
+              <div style="font-size:2rem;margin-bottom:6px;">↔️</div>
+              <strong style="color:var(--text);display:block;margin-bottom:4px;">Comparador de ${esc(POSE_LABELS[comparePose])}</strong>
+              Subí al menos <strong>2 sesiones con foto de ${esc(POSE_LABELS[comparePose])}</strong> en fechas distintas para deslizar el comparador Antes vs Después.
+              ${sessions.length === 1 ? `<div style="margin-top:6px;color:var(--accent);font-weight:700;">Ya tenés 1 sesión (${esc(sessions[0].date)}). ¡Subí una próxima para comparar!</div>` : ""}
+            </div>
+          `;
+          return;
+        }
+
+        const prevBeforeVal = beforeSel.value;
+        const prevAfterVal = afterSel.value;
+
+        const optsHtml = sessions.map(s => {
+          const wTxt = s.weight ? ` • ${s.weight} kg` : "";
+          const fTxt = s.aiAnalysis?.fatPctEstimate ? ` • ~${Number(s.aiAnalysis.fatPctEstimate).toFixed(1)}% grasa` : "";
+          return `<option value="${esc(s.id)}">${esc(s.date)}${esc(wTxt)}${esc(fTxt)}</option>`;
+        }).join("");
+
+        beforeSel.innerHTML = optsHtml;
+        afterSel.innerHTML = optsHtml;
+
+        beforeSel.value = sessions.some(s => s.id === prevBeforeVal) ? prevBeforeVal : sessions[0].id;
+        afterSel.value = sessions.some(s => s.id === prevAfterVal) ? prevAfterVal : sessions[sessions.length - 1].id;
+
+        const sBefore = sessions.find(s => s.id === beforeSel.value) || sessions[0];
+        const sAfter = sessions.find(s => s.id === afterSel.value) || sessions[sessions.length - 1];
+
+        const [urlBefore, urlAfter] = await Promise.all([
+          resolvePhotoUrl(sBefore.poses[comparePose]),
+          resolvePhotoUrl(sAfter.poses[comparePose])
+        ]);
+
+        // Delta Banner
+        const daysDiff = Math.round((new Date(sAfter.date) - new Date(sBefore.date)) / 86400000);
+        const weightDiff = (sBefore.weight && sAfter.weight) ? (sAfter.weight - sBefore.weight) : null;
+        const fatDiff = (sBefore.aiAnalysis?.fatPctEstimate && sAfter.aiAnalysis?.fatPctEstimate)
+          ? (Number(sAfter.aiAnalysis.fatPctEstimate) - Number(sBefore.aiAnalysis.fatPctEstimate))
+          : null;
+
+        if (deltaEl) {
+          deltaEl.innerHTML = `
+            <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center;background:var(--bg-elev);border:1px solid var(--border);border-radius:12px;padding:8px 12px;font-size:0.78rem;font-weight:700;">
+              <span>🗓️ ${Math.abs(daysDiff)} días de diferencia</span>
+              ${weightDiff !== null ? `<span style="color:${weightDiff <= 0 ? "var(--accent)" : "#f59e0b"};">⚖️ Peso: ${weightDiff > 0 ? "+" : ""}${weightDiff.toFixed(1)} kg</span>` : ""}
+              ${fatDiff !== null ? `<span style="color:${fatDiff <= 0 ? "var(--accent)" : "#f59e0b"};">🔥 Grasa IA: ${fatDiff > 0 ? "+" : ""}${fatDiff.toFixed(1)}%</span>` : ""}
+            </div>
+          `;
+        }
+
+        if (!urlBefore || !urlAfter) {
+          wrap.innerHTML = `<div style="text-align:center;padding:20px;color:var(--text-muted);font-size:0.82rem;">⚠️ No se pudieron cargar las imágenes seleccionadas. Verificá tu conexión o iniciá sesión nuevamente.</div>`;
+          return;
+        }
+
+        const beforeBadge = `ANTES • ${esc(sBefore.date)}${sBefore.weight ? ` (${sBefore.weight}kg)` : ""}`;
+        const afterBadge = `DESPUÉS • ${esc(sAfter.date)}${sAfter.weight ? ` (${sAfter.weight}kg)` : ""}`;
+
+        if (compareMode === "side") {
+          wrap.innerHTML = `
+            <div class="pp-side-grid">
+              <div class="pp-side-card">
+                <img src="${urlBefore}" alt="Antes" />
+                <span class="pp-compare-pill" style="left:8px;">${beforeBadge}</span>
+              </div>
+              <div class="pp-side-card">
+                <img src="${urlAfter}" alt="Después" />
+                <span class="pp-compare-pill" style="left:8px;background:rgba(20,189,142,0.88);color:#042017;">${afterBadge}</span>
+              </div>
+            </div>
+          `;
+          return;
+        }
+
+        // Modo Slider Superpuesto Interactivo
+        wrap.innerHTML = `
+          <div class="pp-compare-stage" id="ppCompareStage">
+            <img src="${urlAfter}" alt="Después" />
+            <div class="pp-compare-before-wrap" id="ppCompareBeforeWrap" style="clip-path:inset(0 ${100 - sliderPercent}% 0 0);">
+              <img src="${urlBefore}" alt="Antes" />
+            </div>
+            <div class="pp-compare-divider" id="ppCompareDivider" style="left:${sliderPercent}%;">
+              <div class="pp-compare-handle">↔</div>
+            </div>
+            <span class="pp-compare-pill" style="left:10px;">${beforeBadge}</span>
+            <span class="pp-compare-pill" style="right:10px;background:rgba(20,189,142,0.88);color:#042017;">${afterBadge}</span>
+          </div>
+          <div style="max-width:440px;margin:10px auto 0;display:flex;align-items:center;gap:10px;">
+            <span style="font-size:0.72rem;font-weight:800;color:var(--text-muted);">ANTES</span>
+            <input type="range" id="ppCompareRange" min="0" max="100" value="${sliderPercent}" style="flex:1;accent-color:var(--accent);" aria-label="Deslizar comparador antes y después" />
+            <span style="font-size:0.72rem;font-weight:800;color:var(--accent);">DESPUÉS</span>
+          </div>
+        `;
+
+        const stage = document.getElementById("ppCompareStage");
+        const beforeWrap = document.getElementById("ppCompareBeforeWrap");
+        const divider = document.getElementById("ppCompareDivider");
+        const rangeInput = document.getElementById("ppCompareRange");
+
+        const updateSlider = (pct) => {
+          sliderPercent = Math.max(0, Math.min(100, pct));
+          if (beforeWrap) beforeWrap.style.clipPath = `inset(0 ${100 - sliderPercent}% 0 0)`;
+          if (divider) divider.style.left = `${sliderPercent}%`;
+          if (rangeInput) rangeInput.value = String(Math.round(sliderPercent));
+        };
+
+        if (rangeInput) {
+          rangeInput.addEventListener("input", (e) => updateSlider(Number(e.target.value)));
+        }
+        if (stage) {
+          let dragging = false;
+          const setFromClientX = (clientX) => {
+            const rect = stage.getBoundingClientRect();
+            if (!rect.width) return;
+            const pct = ((clientX - rect.left) / rect.width) * 100;
+            updateSlider(pct);
+          };
+          stage.addEventListener("pointerdown", (e) => {
+            dragging = true;
+            stage.setPointerCapture?.(e.pointerId);
+            setFromClientX(e.clientX);
+          });
+          stage.addEventListener("pointermove", (e) => {
+            if (!dragging) return;
+            setFromClientX(e.clientX);
+          });
+          stage.addEventListener("pointerup", () => { dragging = false; });
+          stage.addEventListener("pointercancel", () => { dragging = false; });
+        }
+      }
+
+      // --- Render Historial & Reportes IA ---
+      async function renderHistoryView() {
+        const container = document.getElementById("ppHistoryContainer");
+        if (!container) return;
+        const sessions = ensureProgressPhotosArray();
+        if (!sessions.length) {
+          container.innerHTML = `
+            <div style="text-align:center;padding:24px 14px;background:var(--bg-elev);border:1px dashed var(--border);border-radius:14px;color:var(--text-muted);font-size:0.83rem;">
+              📸 Todavía no guardaste sesiones de fotos de progreso. ¡Subí tu primera sesión en <strong>Nueva Sesión</strong>!
+            </div>
+          `;
+          return;
+        }
+
+        const cardsHtml = [];
+        for (const s of sessions) {
+          const thumbs = [];
+          for (const pose of ["front", "side", "back"]) {
+            if (s.poses && s.poses[pose]) {
+              const url = await resolvePhotoUrl(s.poses[pose]);
+              thumbs.push(
+                url
+                  ? `<div style="position:relative;width:64px;height:85px;border-radius:10px;overflow:hidden;border:1px solid var(--border);flex-shrink:0;">
+                       <img src="${url}" alt="${esc(POSE_LABELS[pose])}" style="width:100%;height:100%;object-fit:cover;" />
+                       <span style="position:absolute;bottom:2px;left:2px;right:2px;background:rgba(0,0,0,0.7);color:#fff;font-size:0.58rem;text-align:center;border-radius:4px;">${POSE_LABELS[pose]}</span>
+                     </div>`
+                  : `<div style="width:64px;height:85px;border-radius:10px;border:1px dashed var(--border);display:flex;align-items:center;justify-content:center;font-size:0.65rem;color:var(--text-muted);">${POSE_LABELS[pose]}</div>`
+              );
+            }
+          }
+
+          const fatBadge = s.aiAnalysis?.fatPctEstimate
+            ? `<span style="padding:3px 9px;border-radius:999px;background:rgba(20,189,142,0.16);color:var(--accent);font-size:0.74rem;font-weight:800;">✨ ~${Number(s.aiAnalysis.fatPctEstimate).toFixed(1)}% grasa (${esc(s.aiAnalysis.category || "IA")})</span>`
+            : `<button type="button" class="btn btn-sm" data-pp-reanalyze="${esc(s.id)}" style="font-size:0.72rem;padding:4px 9px;">✨ Estimar % Grasa IA</button>`;
+
+          cardsHtml.push(`
+            <div style="background:var(--bg-elev);border:1px solid var(--border);border-radius:14px;padding:12px;">
+              <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap;">
+                <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+                  <div style="display:flex;gap:6px;">${thumbs.join("")}</div>
+                  <div>
+                    <div style="font-weight:800;font-size:0.9rem;color:var(--text);">📅 ${esc(s.date)} ${s.weight ? `• ⚖️ ${s.weight} kg` : ""}</div>
+                    ${s.note ? `<div style="font-size:0.76rem;color:var(--text-muted);margin-top:2px;">📝 ${esc(s.note)}</div>` : ""}
+                    <div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+                      ${fatBadge}
+                    </div>
+                  </div>
+                </div>
+                <button type="button" class="btn btn-sm" data-pp-delete="${esc(s.id)}" style="color:var(--danger);border-color:rgba(239,68,68,0.35);padding:4px 8px;font-size:0.72rem;" title="Eliminar sesión">
+                  🗑️
+                </button>
+              </div>
+              ${s.aiAnalysis ? `<div style="margin-top:10px;">${buildAiAnalysisCardHtml(s.aiAnalysis, s.date)}</div>` : ""}
+            </div>
+          `);
+        }
+        container.innerHTML = cardsHtml.join("");
+
+        // Listeners de re-análisis y borrado
+        container.querySelectorAll("[data-pp-reanalyze]").forEach((btn) => {
+          btn.addEventListener("click", async () => {
+            const sid = btn.getAttribute("data-pp-reanalyze");
+            const sess = ensureProgressPhotosArray().find(x => x.id === sid);
+            if (!sess) return;
+            btn.disabled = true;
+            btn.textContent = "⏳ Analizando...";
+            try {
+              sess.aiAnalysis = await runBodyFatAiOnSession(sess);
+              if (typeof saveState === "function") saveState();
+              renderHistoryView();
+              renderCompareView();
+            } catch (err) {
+              btn.disabled = false;
+              btn.textContent = "✨ Estimar % Grasa IA";
+              if (typeof showToast === "function") showToast("⚠️ " + (err.message || "No se pudo analizar"));
+            }
+          });
+        });
+
+        container.querySelectorAll("[data-pp-delete]").forEach((btn) => {
+          btn.addEventListener("click", async () => {
+            const sid = btn.getAttribute("data-pp-delete");
+            if (!confirm("¿Eliminar esta sesión de fotos de progreso de forma permanente?")) return;
+            const list = ensureProgressPhotosArray();
+            const idx = list.findIndex(x => x.id === sid);
+            if (idx === -1) return;
+            const removed = list.splice(idx, 1)[0];
+            if (removed && removed.poses) {
+              for (const p of Object.values(removed.poses)) {
+                if (p && p.path) {
+                  await idbDeletePhoto(p.path);
+                  await deletePoseFromCloudStorage(p.path);
+                }
+              }
+            }
+            if (typeof saveState === "function") saveState();
+            renderHistoryView();
+            renderCompareView();
+          });
+        });
+      }
+
+      function switchPpSubView(viewName) {
+        activeSubView = viewName;
+        document.querySelectorAll(".pp-subtab-btn").forEach((b) => {
+          b.classList.toggle("active", b.getAttribute("data-pp-view") === viewName);
+        });
+        const vUp = document.getElementById("ppViewUpload");
+        const vCmp = document.getElementById("ppViewCompare");
+        const vHist = document.getElementById("ppViewHistory");
+        if (vUp) vUp.style.display = viewName === "upload" ? "block" : "none";
+        if (vCmp) vCmp.style.display = viewName === "compare" ? "block" : "none";
+        if (vHist) vHist.style.display = viewName === "history" ? "block" : "none";
+        if (viewName === "compare") renderCompareView();
+        if (viewName === "history") renderHistoryView();
+      }
+
+      function initProgressPhotosModule() {
+        if (ppInitialized) return;
+        const card = document.getElementById("progressPhotosCard");
+        if (!card) return;
+        ppInitialized = true;
+
+        // Sub-tabs
+        card.querySelectorAll(".pp-subtab-btn").forEach((btn) => {
+          btn.addEventListener("click", () => switchPpSubView(btn.getAttribute("data-pp-view")));
+        });
+
+        // Slots & file inputs
+        ["front", "side", "back"].forEach((pose) => {
+          const slotId = pose === "front" ? "ppSlotFront" : pose === "side" ? "ppSlotSide" : "ppSlotBack";
+          const inputId = pose === "front" ? "ppInputFront" : pose === "side" ? "ppInputSide" : "ppInputBack";
+          const slot = document.getElementById(slotId);
+          const input = document.getElementById(inputId);
+          if (!slot || !input) return;
+
+          slot.addEventListener("click", (e) => {
+            const clearBtn = e.target.closest("[data-clear-pose]");
+            if (clearBtn) {
+              e.stopPropagation();
+              draftPoses[pose] = null;
+              input.value = "";
+              renderDraftSlots();
+              return;
+            }
+            input.click();
+          });
+
+          input.addEventListener("change", async () => {
+            const file = input.files && input.files[0];
+            if (!file) return;
+            try {
+              const compressed = await compressImageFile(file, 1200, 0.8);
+              draftPoses[pose] = compressed;
+              renderDraftSlots();
+            } catch (err) {
+              if (typeof showToast === "function") showToast("⚠️ " + (err.message || "No se pudo procesar la foto"));
+            }
+          });
+        });
+
+        // Botones Guardar / Analizar
+        const btnSave = document.getElementById("btnPpSaveOnly");
+        const btnAi = document.getElementById("btnPpSaveAndAi");
+        if (btnSave) btnSave.addEventListener("click", () => saveCurrentPhotoSession(false));
+        if (btnAi) btnAi.addEventListener("click", () => saveCurrentPhotoSession(true));
+
+        // Controles Comparador
+        card.querySelectorAll(".pp-cmp-pose-btn").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            comparePose = btn.getAttribute("data-cmp-pose") || "front";
+            card.querySelectorAll(".pp-cmp-pose-btn").forEach(b => b.classList.toggle("active", b === btn));
+            renderCompareView();
+          });
+        });
+        card.querySelectorAll(".pp-cmp-mode-btn").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            compareMode = btn.getAttribute("data-cmp-mode") || "slider";
+            card.querySelectorAll(".pp-cmp-mode-btn").forEach(b => b.classList.toggle("active", b === btn));
+            renderCompareView();
+          });
+        });
+        const selBefore = document.getElementById("ppCompareBeforeSelect");
+        const selAfter = document.getElementById("ppCompareAfterSelect");
+        if (selBefore) selBefore.addEventListener("change", () => renderCompareView());
+        if (selAfter) selAfter.addEventListener("change", () => renderCompareView());
+      }
+
+      window.renderProgressPhotosSection = function () {
+        initProgressPhotosModule();
+        const dateEl = document.getElementById("ppDateInput");
+        if (dateEl && !dateEl.value) dateEl.value = getLocalTodayKey();
+        const weightEl = document.getElementById("ppWeightInput");
+        if (weightEl && !weightEl.value && typeof state !== "undefined" && state?.profile?.weight) {
+          weightEl.value = String(state.profile.weight);
+        }
+        const badge = document.getElementById("ppSecurityBadge");
+        if (badge && typeof sbHasRealJwt === "function") {
+          badge.innerHTML = sbHasRealJwt()
+            ? "🔒 Supabase Auth JWT + RLS Activo"
+            : "🔒 Almacenamiento Privado";
+        }
+        renderDraftSlots();
+        const sessions = ensureProgressPhotosArray();
+        const latestAiBox = document.getElementById("ppLatestAiResult");
+        if (latestAiBox && !latestAiBox.innerHTML.trim()) {
+          const withAi = sessions.find(s => s && s.aiAnalysis);
+          if (withAi) latestAiBox.innerHTML = buildAiAnalysisCardHtml(withAi.aiAnalysis, withAi.date);
+        }
+        if (activeSubView === "compare") renderCompareView();
+        if (activeSubView === "history") renderHistoryView();
+      };
+    })();
   </script>
 </body>
 </html>
