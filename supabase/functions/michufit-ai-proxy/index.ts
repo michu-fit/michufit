@@ -205,7 +205,17 @@ Deno.serve(async (req: Request) => {
     }
   }
 
-  const models = ["gemini-3.5-flash-lite", "gemini-3.5-flash", "gemini-2.5-flash"];
+  const models = ["gemini-2.5-flash", "gemini-3.5-flash", "gemini-3.5-flash-lite"];
+  let lastError = "Gemini upstream failed";
+  const bodyFatSafetySettings = action === "body_fat_analysis"
+    ? [
+        { category: "HARM_CATEGORY_SEXUALLY_EXPLICIT", threshold: "BLOCK_ONLY_HIGH" },
+        { category: "HARM_CATEGORY_HARASSMENT", threshold: "BLOCK_ONLY_HIGH" },
+        { category: "HARM_CATEGORY_HATE_SPEECH", threshold: "BLOCK_ONLY_HIGH" },
+        { category: "HARM_CATEGORY_DANGEROUS_CONTENT", threshold: "BLOCK_ONLY_HIGH" },
+      ]
+    : undefined;
+
   for (const model of models) {
     try {
       const generationConfig: Record<string, unknown> = { temperature: action === "body_fat_analysis" ? 0.25 : 0.35 };
@@ -217,15 +227,18 @@ Deno.serve(async (req: Request) => {
         }
       }
 
+      const reqPayload: Record<string, unknown> = {
+        contents: [{ role: "user", parts }],
+        generationConfig,
+      };
+      if (bodyFatSafetySettings) reqPayload.safetySettings = bodyFatSafetySettings;
+
       let res = await fetch(
         `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`,
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            contents: [{ role: "user", parts }],
-            generationConfig,
-          }),
+          body: JSON.stringify(reqPayload),
         },
       );
 
@@ -237,18 +250,23 @@ Deno.serve(async (req: Request) => {
           {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              contents: [{ role: "user", parts }],
-              generationConfig,
-            }),
+            body: JSON.stringify(reqPayload),
           },
         );
       }
 
-      if (!res.ok) continue;
+      if (!res.ok) {
+        const errTxt = await res.text().catch(() => "");
+        lastError = `${model} HTTP ${res.status}: ${errTxt.slice(0, 180)}`;
+        continue;
+      }
       const data = await res.json();
+      const finishReason = data?.candidates?.[0]?.finishReason || data?.promptFeedback?.blockReason || "";
       const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || "";
-      if (!rawText.trim()) continue;
+      if (!rawText.trim()) {
+        lastError = `${model} empty response (${finishReason || "no_text"})`;
+        continue;
+      }
 
       if (isVisionAction) {
         const parsed = safeParseJson(rawText);
@@ -258,18 +276,20 @@ Deno.serve(async (req: Request) => {
             headers: { ...cors, "Content-Type": "application/json" },
           });
         }
+        lastError = `${model} invalid JSON output`;
       } else {
         return new Response(JSON.stringify({ ok: true, text: rawText.trim(), modelUsed: model }), {
           status: 200,
           headers: { ...cors, "Content-Type": "application/json" },
         });
       }
-    } catch {
+    } catch (e) {
+      lastError = `${model} exception: ${String(e)}`;
       continue;
     }
   }
 
-  return new Response(JSON.stringify({ ok: false, error: "Gemini upstream failed" }), {
+  return new Response(JSON.stringify({ ok: false, error: lastError }), {
     status: 502,
     headers: { ...cors, "Content-Type": "application/json" },
   });

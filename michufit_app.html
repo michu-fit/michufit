@@ -5973,11 +5973,13 @@
           headers: sbAuthHeaders({ "Content-Type": "application/json" }),
           body: JSON.stringify(payload || {})
         }, timeoutMs);
-        if (!res.ok) return null;
-        const data = await res.json();
-        if (data && data.ok) return data;
-      } catch (_) {}
-      return null;
+        const data = await res.json().catch(() => null);
+        if (res.ok && data && data.ok) return data;
+        if (data && data.error) return { ok: false, error: data.error, status: res.status };
+        return { ok: false, error: `HTTP ${res.status}`, status: res.status };
+      } catch (e) {
+        return { ok: false, error: String(e && e.message ? e.message : "Error de red") };
+      }
     };
     const SUPABASE_TABLE_URL = `${SUPABASE_URL}/rest/v1/michufit_users`;
 
@@ -7543,6 +7545,17 @@
             }
             data.measurementsLog = incomingMeas.filter(m => m && !delMeas.has(m.date));
           }
+          if (Array.isArray(prevTd.progressPhotos) && prevTd.progressPhotos.length > 0) {
+            const delPp = new Set(Array.isArray(data.deletedProgressPhotoIds) ? data.deletedProgressPhotoIds : []);
+            const incomingPp = Array.isArray(data.progressPhotos) ? data.progressPhotos : [];
+            const incomingIds = new Set(incomingPp.map(p => p && p.id));
+            for (const pp of prevTd.progressPhotos) {
+              if (pp && pp.id && !delPp.has(pp.id) && !incomingIds.has(pp.id)) {
+                incomingPp.push(pp);
+              }
+            }
+            data.progressPhotos = incomingPp.filter(p => p && !delPp.has(p.id));
+          }
           targetUser.trackerData = data;
           if (data.profile && data.profile.name) {
             targetUser.name = data.profile.name;
@@ -8830,6 +8843,24 @@
           }
         }
         merged.measurementsLog = Array.from(byDate.values());
+      }
+      if (Array.isArray(localData.progressPhotos)) {
+        merged.progressPhotos = Array.isArray(merged.progressPhotos) ? merged.progressPhotos : [];
+        const delPp = new Set(Array.isArray(localData.deletedProgressPhotoIds) ? localData.deletedProgressPhotoIds : []);
+        const byId = new Map();
+        for (const sp of merged.progressPhotos) {
+          if (sp && sp.id && !delPp.has(sp.id)) byId.set(sp.id, sp);
+        }
+        for (const lp of localData.progressPhotos) {
+          if (lp && lp.id && !delPp.has(lp.id)) {
+            const prev = byId.get(lp.id);
+            if (!prev || (!prev.aiAnalysis && lp.aiAnalysis)) {
+              byId.set(lp.id, lp);
+              hadLocalChanges = true;
+            }
+          }
+        }
+        merged.progressPhotos = Array.from(byId.values()).sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")));
       }
       return { merged, hadLocalChanges };
     }
@@ -31019,16 +31050,22 @@ Respondé en español rioplatense ("vos"), en 2 a 3 oraciones cortas y contunden
 
       function getCurrentUserIdSafe() {
         return (
-          (typeof currentUser !== "undefined" && currentUser && currentUser.id) ||
+          (typeof currentUserInfo !== "undefined" && currentUserInfo && currentUserInfo.id) ||
           localStorage.getItem("michufit_auth_uid") ||
           "local-user"
         );
       }
 
       function ensureProgressPhotosArray() {
-        if (typeof state === "undefined" || !state) return [];
-        if (!Array.isArray(state.progressPhotos)) state.progressPhotos = [];
-        return state.progressPhotos;
+        if (typeof appData === "undefined" || !appData) return [];
+        if (!Array.isArray(appData.progressPhotos)) appData.progressPhotos = [];
+        return appData.progressPhotos;
+      }
+
+      function persistProgressPhotos() {
+        if (typeof saveToServer === "function") {
+          saveToServer();
+        }
       }
 
       // --- IndexedDB local cache (instant load + offline resilience) ---
@@ -31110,12 +31147,9 @@ Respondé en español rioplatense ("vos"), en 2 a 3 oraciones cortas y contunden
               const ctx = canvas.getContext("2d");
               ctx.drawImage(img, 0, 0, w, h);
 
-              let mimeType = "image/webp";
-              let dataUrl = canvas.toDataURL("image/webp", quality);
-              if (!dataUrl || !dataUrl.startsWith("data:image/webp")) {
-                mimeType = "image/jpeg";
-                dataUrl = canvas.toDataURL("image/jpeg", 0.82);
-              }
+              // Usar JPEG optimizado (~140 KB): 100% compatible con Safari iOS, Android WebView y Gemini Vision
+              const mimeType = "image/jpeg";
+              const dataUrl = canvas.toDataURL("image/jpeg", 0.82);
 
               // Convertir dataURL a Blob para subir directo a Supabase Storage
               const parts = dataUrl.split(",");
@@ -31264,13 +31298,16 @@ Respondé en español rioplatense ("vos"), en 2 a 3 oraciones cortas y contunden
 
       function getLatestNavyBodyFat() {
         try {
-          if (typeof state === "undefined" || !state || !Array.isArray(state.bodyMeasurements) || !state.bodyMeasurements.length) {
+          if (typeof appData === "undefined" || !appData || !Array.isArray(appData.measurementsLog) || !appData.measurementsLog.length) {
             return null;
           }
-          const sorted = [...state.bodyMeasurements].sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")));
+          const sorted = [...appData.measurementsLog].sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")));
           const latest = sorted[0];
-          if (latest && Number.isFinite(Number(latest.bodyFatPct))) {
-            return { pct: Number(latest.bodyFatPct), date: latest.date, waist: latest.waist, neck: latest.neck, hip: latest.hip };
+          if (latest && typeof computeNavyBodyFat === "function") {
+            const st = computeNavyBodyFat(latest);
+            if (st && st.bfPct !== null && Number.isFinite(Number(st.bfPct))) {
+              return { pct: Number(st.bfPct), date: latest.date, waist: latest.waist, neck: latest.neck, hip: latest.hip };
+            }
           }
         } catch (_) {}
         return null;
@@ -31362,7 +31399,7 @@ Respondé en español rioplatense ("vos"), en 2 a 3 oraciones cortas y contunden
           throw new Error("No se encontraron fotos disponibles para analizar.");
         }
 
-        const prof = (typeof state !== "undefined" && state && state.profile) ? state.profile : {};
+        const prof = (typeof appData !== "undefined" && appData && appData.profile) ? appData.profile : {};
         const navy = getLatestNavyBodyFat();
         const allSessions = ensureProgressPhotosArray()
           .filter(s => s.id !== session.id && s.aiAnalysis && s.date <= session.date)
@@ -31396,10 +31433,10 @@ Devolvé ÚNICAMENTE un JSON válido con esta estructura exacta (en español rio
           action: "body_fat_analysis",
           prompt,
           images: imagesPayload
-        }, 45000);
+        }, 55000);
 
         if (!res || !res.ok || !res.parsed) {
-          throw new Error("Gemini no pudo completar el análisis visual en este momento. Intentá nuevamente.");
+          throw new Error((res && res.error) ? `Detalle IA: ${res.error}` : "Gemini no pudo completar el análisis visual en este momento. Intentá nuevamente.");
         }
         const parsed = res.parsed;
         parsed.navyFormulaPct = navy ? navy.pct : null;
@@ -31420,7 +31457,7 @@ Devolvé ÚNICAMENTE un JSON válido con esta estructura exacta (en español rio
 
         const dateVal = (document.getElementById("ppDateInput")?.value || getLocalTodayKey()).trim();
         const weightRaw = String(document.getElementById("ppWeightInput")?.value || "").replace(",", ".");
-        const weightVal = weightRaw ? Number(weightRaw) : (state?.profile?.weight ? Number(state.profile.weight) : null);
+        const weightVal = weightRaw ? Number(weightRaw) : (appData?.profile?.weight ? Number(appData.profile.weight) : null);
         const noteVal = (document.getElementById("ppNoteInput")?.value || "").trim().slice(0, 90);
         const uid = getCurrentUserIdSafe();
         const ts = Date.now();
@@ -31463,14 +31500,14 @@ Devolvé ÚNICAMENTE un JSON válido con esta estructura exacta (en español rio
           const list = ensureProgressPhotosArray();
           list.unshift(newSession);
           list.sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")) || String(b.id || "").localeCompare(String(a.id || "")));
-          if (typeof saveState === "function") saveState();
+          persistProgressPhotos();
 
           if (runAi) {
             if (statusEl) statusEl.innerHTML = `🧠 Analizando tus poses y datos biométricos con Gemini Vision...`;
             try {
               const aiResult = await runBodyFatAiOnSession(newSession);
               newSession.aiAnalysis = aiResult;
-              if (typeof saveState === "function") saveState();
+              persistProgressPhotos();
               if (aiBox) aiBox.innerHTML = buildAiAnalysisCardHtml(aiResult, newSession.date);
               if (statusEl) {
                 statusEl.innerHTML = `<span style="color:var(--accent);font-weight:700;">✅ Sesión guardada (${cloudUploads > 0 ? "nube privada + local" : "guardado local"}) y % de grasa estimado con IA.</span>`;
@@ -31718,7 +31755,7 @@ Devolvé ÚNICAMENTE un JSON válido con esta estructura exacta (en español rio
             btn.textContent = "⏳ Analizando...";
             try {
               sess.aiAnalysis = await runBodyFatAiOnSession(sess);
-              if (typeof saveState === "function") saveState();
+              persistProgressPhotos();
               renderHistoryView();
               renderCompareView();
             } catch (err) {
@@ -31745,7 +31782,11 @@ Devolvé ÚNICAMENTE un JSON válido con esta estructura exacta (en español rio
                 }
               }
             }
-            if (typeof saveState === "function") saveState();
+            if (typeof appData !== "undefined" && appData) {
+              appData.deletedProgressPhotoIds = Array.isArray(appData.deletedProgressPhotoIds) ? appData.deletedProgressPhotoIds : [];
+              if (!appData.deletedProgressPhotoIds.includes(sid)) appData.deletedProgressPhotoIds.push(sid);
+            }
+            persistProgressPhotos();
             renderHistoryView();
             renderCompareView();
           });
@@ -31843,8 +31884,8 @@ Devolvé ÚNICAMENTE un JSON válido con esta estructura exacta (en español rio
         const dateEl = document.getElementById("ppDateInput");
         if (dateEl && !dateEl.value) dateEl.value = getLocalTodayKey();
         const weightEl = document.getElementById("ppWeightInput");
-        if (weightEl && !weightEl.value && typeof state !== "undefined" && state?.profile?.weight) {
-          weightEl.value = String(state.profile.weight);
+        if (weightEl && !weightEl.value && typeof appData !== "undefined" && appData?.profile?.weight) {
+          weightEl.value = String(appData.profile.weight);
         }
         const badge = document.getElementById("ppSecurityBadge");
         if (badge && typeof sbHasRealJwt === "function") {
