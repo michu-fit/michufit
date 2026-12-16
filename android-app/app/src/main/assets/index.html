@@ -4003,7 +4003,7 @@
           </div>
 
           <div style="background:var(--bg-elev);border:1px solid var(--border);border-radius:12px;padding:10px 12px;margin-bottom:14px;font-size:0.76rem;color:var(--text-muted);line-height:1.42;">
-            🛡️ <strong style="color:var(--text);">Privacidad & Guía:</strong> Usá ropa deportiva ajustada o traje de baño con buena luz frontal y misma distancia. Las fotos se comprimen en tu dispositivo (~150 KB WebP) y solo vos podés verlas.
+            🛡️ <strong style="color:var(--text);">Privacidad & Guía:</strong> Usá ropa deportiva ajustada o traje de baño con buena luz frontal y misma distancia. Las fotos se comprimen en tu dispositivo (~140 KB) y solo vos podés verlas.
           </div>
 
           <div class="pp-subtabs" role="tablist">
@@ -4024,7 +4024,12 @@
               <div class="pp-pose-slot" id="ppSlotFront" data-pose="front">
                 <input type="file" id="ppInputFront" accept="image/*" style="display:none;" />
                 <div class="pp-slot-empty">
-                  <div style="font-size:1.7rem;margin-bottom:4px;">🧍</div>
+                  <svg viewBox="0 0 48 64" style="width:36px;height:48px;margin-bottom:4px;color:var(--accent);" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="24" cy="10" r="6" fill="currentColor" fill-opacity="0.14"/>
+                    <circle cx="22" cy="9.5" r="0.8" fill="currentColor" stroke="none"/>
+                    <circle cx="26" cy="9.5" r="0.8" fill="currentColor" stroke="none"/>
+                    <path d="M16 20 C16 17.5 19 16.5 24 16.5 C29 16.5 32 17.5 32 20 L34 35 L30.5 35 L29.5 23 L29 38 L29.5 58 L25.5 58 L24 41 L22.5 58 L18.5 58 L19 38 L18.5 23 L17.5 35 L14 35 Z" fill="currentColor" fill-opacity="0.14"/>
+                  </svg>
                   <div style="font-size:0.78rem;font-weight:800;color:var(--text);">Frente</div>
                   <div style="font-size:0.68rem;color:var(--text-muted);margin-top:2px;">Tocá para subir</div>
                 </div>
@@ -4032,7 +4037,12 @@
               <div class="pp-pose-slot" id="ppSlotSide" data-pose="side">
                 <input type="file" id="ppInputSide" accept="image/*" style="display:none;" />
                 <div class="pp-slot-empty">
-                  <div style="font-size:1.7rem;margin-bottom:4px;">🚶</div>
+                  <svg viewBox="0 0 48 64" style="width:36px;height:48px;margin-bottom:4px;color:var(--accent);" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="25" cy="10" r="5.8" fill="currentColor" fill-opacity="0.14"/>
+                    <path d="M30.5 10.5 L32 11.5 L30.2 12.4" stroke-width="1.6"/>
+                    <path d="M21 17 C25 16.5 28.5 18 29 22 C29.5 27 28 33 27.5 38 L28 58 L23 58 L22 40 L20.5 58 L17.5 58 L19 37 C18.5 31 19 22 21 17 Z" fill="currentColor" fill-opacity="0.14"/>
+                    <path d="M24 22 L25 35" stroke-width="2"/>
+                  </svg>
                   <div style="font-size:0.78rem;font-weight:800;color:var(--text);">Costado</div>
                   <div style="font-size:0.68rem;color:var(--text-muted);margin-top:2px;">Tocá para subir</div>
                 </div>
@@ -4040,7 +4050,12 @@
               <div class="pp-pose-slot" id="ppSlotBack" data-pose="back">
                 <input type="file" id="ppInputBack" accept="image/*" style="display:none;" />
                 <div class="pp-slot-empty">
-                  <div style="font-size:1.7rem;margin-bottom:4px;">🔄</div>
+                  <svg viewBox="0 0 48 64" style="width:36px;height:48px;margin-bottom:4px;color:var(--accent);" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="24" cy="10" r="6" fill="currentColor" fill-opacity="0.32"/>
+                    <path d="M16 20 C16 17.5 19 16.5 24 16.5 C29 16.5 32 17.5 32 20 L34 35 L30.5 35 L29.5 23 L29 38 L29.5 58 L25.5 58 L24 41 L22.5 58 L18.5 58 L19 38 L18.5 23 L17.5 35 L14 35 Z" fill="currentColor" fill-opacity="0.14"/>
+                    <path d="M24 18 L24 37" stroke-dasharray="2.5 2.5" stroke-width="1.6"/>
+                    <path d="M19.5 21 C20.5 24 21.5 25 22.5 25 M28.5 21 C27.5 24 26.5 25 25.5 25" stroke-width="1.4"/>
+                  </svg>
                   <div style="font-size:0.78rem;font-weight:800;color:var(--text);">Espalda</div>
                   <div style="font-size:0.68rem;color:var(--text-muted);margin-top:2px;">Tocá para subir</div>
                 </div>
@@ -4066,7 +4081,7 @@
               <div style="display:flex;gap:6px;flex-wrap:wrap;">
                 <button type="button" class="btn btn-sm pp-cmp-pose-btn active" data-cmp-pose="front">🧍 Frente</button>
                 <button type="button" class="btn btn-sm pp-cmp-pose-btn" data-cmp-pose="side">🚶 Costado</button>
-                <button type="button" class="btn btn-sm pp-cmp-pose-btn" data-cmp-pose="back">🔄 Espalda</button>
+                <button type="button" class="btn btn-sm pp-cmp-pose-btn" data-cmp-pose="back">🔙 Espalda</button>
               </div>
               <div style="display:flex;gap:6px;">
                 <button type="button" class="btn btn-sm pp-cmp-mode-btn active" data-cmp-mode="slider">↔️ Slider</button>
@@ -31023,7 +31038,12 @@ Respondé en español rioplatense ("vos"), en 2 a 3 oraciones cortas y contunden
       const PP_IDB_NAME = "michufit_progress_photos_db";
       const PP_IDB_STORE = "photos";
       const POSE_LABELS = { front: "Frente", side: "Costado", back: "Espalda" };
-      const POSE_ICONS = { front: "🧍", side: "🚶", back: "🔄" };
+      const POSE_ICONS = { front: "🧍", side: "🚶", back: "🔙" };
+      const POSE_SVGS = {
+        front: `<svg viewBox="0 0 48 64" style="width:36px;height:48px;margin-bottom:4px;color:var(--accent);" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="24" cy="10" r="6" fill="currentColor" fill-opacity="0.14"/><circle cx="22" cy="9.5" r="0.8" fill="currentColor" stroke="none"/><circle cx="26" cy="9.5" r="0.8" fill="currentColor" stroke="none"/><path d="M16 20 C16 17.5 19 16.5 24 16.5 C29 16.5 32 17.5 32 20 L34 35 L30.5 35 L29.5 23 L29 38 L29.5 58 L25.5 58 L24 41 L22.5 58 L18.5 58 L19 38 L18.5 23 L17.5 35 L14 35 Z" fill="currentColor" fill-opacity="0.14"/></svg>`,
+        side: `<svg viewBox="0 0 48 64" style="width:36px;height:48px;margin-bottom:4px;color:var(--accent);" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="25" cy="10" r="5.8" fill="currentColor" fill-opacity="0.14"/><path d="M30.5 10.5 L32 11.5 L30.2 12.4" stroke-width="1.6"/><path d="M21 17 C25 16.5 28.5 18 29 22 C29.5 27 28 33 27.5 38 L28 58 L23 58 L22 40 L20.5 58 L17.5 58 L19 37 C18.5 31 19 22 21 17 Z" fill="currentColor" fill-opacity="0.14"/><path d="M24 22 L25 35" stroke-width="2"/></svg>`,
+        back: `<svg viewBox="0 0 48 64" style="width:36px;height:48px;margin-bottom:4px;color:var(--accent);" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="24" cy="10" r="6" fill="currentColor" fill-opacity="0.32"/><path d="M16 20 C16 17.5 19 16.5 24 16.5 C29 16.5 32 17.5 32 20 L34 35 L30.5 35 L29.5 23 L29 38 L29.5 58 L25.5 58 L24 41 L22.5 58 L18.5 58 L19 38 L18.5 23 L17.5 35 L14 35 Z" fill="currentColor" fill-opacity="0.14"/><path d="M24 18 L24 37" stroke-dasharray="2.5 2.5" stroke-width="1.6"/><path d="M19.5 21 C20.5 24 21.5 25 22.5 25 M28.5 21 C27.5 24 26.5 25 25.5 25" stroke-width="1.4"/></svg>`
+      };
 
       const draftPoses = { front: null, side: null, back: null }; // { dataUrl, blob, mimeType, sizeKb }
       const signedUrlCache = new Map(); // path -> { url, exp }
@@ -31286,7 +31306,7 @@ Respondé en español rioplatense ("vos"), en 2 a 3 oraciones cortas y contunden
             slot.classList.remove("has-photo");
             slot.innerHTML = `
               <div class="pp-slot-empty">
-                <div style="font-size:1.7rem;margin-bottom:4px;">${POSE_ICONS[pose]}</div>
+                ${POSE_SVGS[pose] || `<div style="font-size:1.7rem;margin-bottom:4px;">${POSE_ICONS[pose]}</div>`}
                 <div style="font-size:0.78rem;font-weight:800;color:var(--text);">${POSE_LABELS[pose]}</div>
                 <div style="font-size:0.68rem;color:var(--text-muted);margin-top:2px;">Tocá para subir</div>
               </div>
