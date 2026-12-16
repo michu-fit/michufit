@@ -5981,20 +5981,36 @@
     }
 
     window.callMichuAiProxy = async function (payload, timeoutMs = 24000) {
-      try {
-        await sbEnsureFreshJwt();
-        const res = await sbFetchWithTimeout(SUPABASE_AI_PROXY_URL, {
-          method: "POST",
-          headers: sbAuthHeaders({ "Content-Type": "application/json" }),
-          body: JSON.stringify(payload || {})
-        }, timeoutMs);
-        const data = await res.json().catch(() => null);
-        if (res.ok && data && data.ok) return data;
-        if (data && data.error) return { ok: false, error: data.error, status: res.status };
-        return { ok: false, error: `HTTP ${res.status}`, status: res.status };
-      } catch (e) {
-        return { ok: false, error: String(e && e.message ? e.message : "Error de red") };
+      const maxAttempts = (payload && payload.action === "body_fat_analysis") ? 1 : 2;
+      let lastRes = null;
+      for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+        try {
+          await sbEnsureFreshJwt();
+          const res = await sbFetchWithTimeout(SUPABASE_AI_PROXY_URL, {
+            method: "POST",
+            headers: sbAuthHeaders({ "Content-Type": "application/json" }),
+            body: JSON.stringify(payload || {})
+          }, timeoutMs);
+          const data = await res.json().catch(() => null);
+          if (res.ok && data && data.ok) return data;
+          lastRes = (data && data.error)
+            ? { ok: false, error: data.error, status: res.status }
+            : { ok: false, error: `HTTP ${res.status}`, status: res.status };
+          const isTransient = res.status === 503 || res.status === 502 || res.status === 429 || /503|429|high demand|UNAVAILABLE|overloaded/i.test(String(lastRes.error || ""));
+          if (isTransient && attempt < maxAttempts) {
+            await new Promise(r => setTimeout(r, 2500));
+            continue;
+          }
+          return lastRes;
+        } catch (e) {
+          lastRes = { ok: false, error: String(e && e.message ? e.message : "Error de red") };
+          if (attempt < maxAttempts) {
+            await new Promise(r => setTimeout(r, 2000));
+            continue;
+          }
+        }
       }
+      return lastRes || { ok: false, error: "Error de conexión con IA" };
     };
     const SUPABASE_TABLE_URL = `${SUPABASE_URL}/rest/v1/michufit_users`;
 
@@ -31396,10 +31412,15 @@ Respondé en español rioplatense ("vos"), en 2 a 3 oraciones cortas y contunden
         `;
       }
 
-      // --- Llamada a Gemini Vision vía michufit-ai-proxy ---
-      async function runBodyFatAiOnSession(session) {
+      // --- Llamada a Gemini Vision vía michufit-ai-proxy (con retry automático ante picos de demanda) ---
+      function isAiHighDemandError(errMsg, status) {
+        const s = String(errMsg || "");
+        return status === 503 || status === 502 || status === 429 || /503|429|high demand|UNAVAILABLE|overloaded|temporar|timeout|abort/i.test(s);
+      }
+
+      async function runBodyFatAiOnSession(session, onProgress) {
         if (typeof window.callMichuAiProxy !== "function") {
-          throw new Error("El proxy de IA no está disponible.");
+          throw new Error("El motor de IA no está disponible en este momento.");
         }
         const imagesPayload = [];
         for (const pose of ["front", "side", "back"]) {
@@ -31449,20 +31470,47 @@ Devolvé ÚNICAMENTE un JSON válido con esta estructura exacta (en español rio
   "disclaimer": "Estimación visual orientativa generada con IA. No reemplaza evaluación médica, antropometría ni estudio DEXA."
 }`;
 
-        const res = await window.callMichuAiProxy({
-          action: "body_fat_analysis",
-          prompt,
-          images: imagesPayload
-        }, 55000);
+        const retryDelaysMs = [3000, 6000];
+        const totalAttempts = 1 + retryDelaysMs.length;
+        let lastErr = null;
 
-        if (!res || !res.ok || !res.parsed) {
-          throw new Error((res && res.error) ? `Detalle IA: ${res.error}` : "Gemini no pudo completar el análisis visual en este momento. Intentá nuevamente.");
+        for (let attempt = 1; attempt <= totalAttempts; attempt++) {
+          if (attempt > 1 && typeof onProgress === "function") {
+            onProgress(`⏳ La IA está con mucha demanda en este instante. Reintentando automáticamente (${attempt}/${totalAttempts})...`);
+          }
+          const res = await window.callMichuAiProxy({
+            action: "body_fat_analysis",
+            prompt,
+            images: imagesPayload
+          }, 55000);
+
+          if (res && res.ok && res.parsed) {
+            const parsed = res.parsed;
+            parsed.navyFormulaPct = navy ? navy.pct : null;
+            parsed.analyzedAt = new Date().toISOString();
+            parsed.modelUsed = res.modelUsed || "gemini";
+            return parsed;
+          }
+
+          lastErr = res || { error: "Error temporal" };
+          if (isAiHighDemandError(lastErr.error, lastErr.status) && attempt < totalAttempts) {
+            const waitMs = retryDelaysMs[attempt - 1];
+            if (typeof onProgress === "function") {
+              onProgress(`⏳ Pico de demanda en la IA. Reintentando en ${Math.round(waitMs / 1000)} seg (${attempt + 1}/${totalAttempts})...`);
+            }
+            await new Promise(r => setTimeout(r, waitMs));
+            continue;
+          }
+          break;
         }
-        const parsed = res.parsed;
-        parsed.navyFormulaPct = navy ? navy.pct : null;
-        parsed.analyzedAt = new Date().toISOString();
-        parsed.modelUsed = res.modelUsed || "gemini";
-        return parsed;
+
+        const errObj = new Error(
+          isAiHighDemandError(lastErr?.error, lastErr?.status)
+            ? "En este momento el motor de IA está con mucha demanda. Podés reintentar en unos instantes con un toque."
+            : "No pudimos completar el análisis visual en este momento. Intentá nuevamente en unos instantes."
+        );
+        errObj.isDemand = isAiHighDemandError(lastErr?.error, lastErr?.status);
+        throw errObj;
       }
 
       // --- Guardar Sesión (Fotos + opcional Análisis IA) ---
@@ -31525,16 +31573,48 @@ Devolvé ÚNICAMENTE un JSON válido con esta estructura exacta (en español rio
           if (runAi) {
             if (statusEl) statusEl.innerHTML = `🧠 Analizando tus poses y datos biométricos con Gemini Vision...`;
             try {
-              const aiResult = await runBodyFatAiOnSession(newSession);
+              const aiResult = await runBodyFatAiOnSession(newSession, (msg) => {
+                if (statusEl) statusEl.innerHTML = `<span style="color:#f59e0b;font-weight:700;">${esc(msg)}</span>`;
+              });
               newSession.aiAnalysis = aiResult;
               persistProgressPhotos();
               if (aiBox) aiBox.innerHTML = buildAiAnalysisCardHtml(aiResult, newSession.date);
               if (statusEl) {
-                statusEl.innerHTML = `<span style="color:var(--accent);font-weight:700;">✅ Sesión guardada (${cloudUploads > 0 ? "nube privada + local" : "guardado local"}) y % de grasa estimado con IA.</span>`;
+                statusEl.innerHTML = `<span style="color:var(--accent);font-weight:700;">✅ Sesión guardada (${cloudUploads > 0 ? "🔒 nube privada + local" : "📱 local"}) y % de grasa estimado con IA.</span>`;
               }
             } catch (aiErr) {
               if (statusEl) {
-                statusEl.innerHTML = `<span style="color:#f59e0b;font-weight:700;">✅ Fotos guardadas, pero la IA devolvió aviso: ${esc(aiErr.message || "Error temporal")}</span>`;
+                statusEl.innerHTML = `
+                  <div style="background:rgba(245,158,11,0.10);border:1px solid rgba(245,158,11,0.35);border-radius:12px;padding:10px 12px;color:var(--text);font-size:0.8rem;line-height:1.45;">
+                    <div style="font-weight:800;color:#d97706;margin-bottom:4px;">🐱 ¡Tus fotos ya quedaron guardadas de forma segura!</div>
+                    <div style="color:var(--text-muted);margin-bottom:8px;">${esc(aiErr.message || "La IA está con mucha demanda en este momento.")} No hace falta volver a subirlas.</div>
+                    <button type="button" class="btn btn-sm btn-primary" id="btnPpRetrySavedAi" style="font-weight:800;">
+                      🔄 Reintentar análisis ahora
+                    </button>
+                  </div>
+                `;
+                const retryBtn = document.getElementById("btnPpRetrySavedAi");
+                if (retryBtn) {
+                  retryBtn.addEventListener("click", async () => {
+                    retryBtn.disabled = true;
+                    retryBtn.textContent = "⏳ Analizando...";
+                    try {
+                      const aiResult = await runBodyFatAiOnSession(newSession, (msg) => {
+                        retryBtn.textContent = msg.includes("2/3") ? "⏳ Reintentando (2/3)..." : msg.includes("3/3") ? "⏳ Reintentando (3/3)..." : "⏳ Reintentando...";
+                      });
+                      newSession.aiAnalysis = aiResult;
+                      persistProgressPhotos();
+                      if (aiBox) aiBox.innerHTML = buildAiAnalysisCardHtml(aiResult, newSession.date);
+                      statusEl.innerHTML = `<span style="color:var(--accent);font-weight:700;">✅ ¡Listo! % de grasa estimado con IA y guardado en tu historial.</span>`;
+                      renderHistoryView();
+                      renderCompareView();
+                    } catch (e2) {
+                      retryBtn.disabled = false;
+                      retryBtn.textContent = "🔄 Reintentar análisis ahora";
+                      if (typeof showToast === "function") showToast("🐱 " + (e2.message || "La IA sigue ocupada, intentá en un minuto."));
+                    }
+                  });
+                }
               }
             }
           } else {
@@ -31774,14 +31854,16 @@ Devolvé ÚNICAMENTE un JSON válido con esta estructura exacta (en español rio
             btn.disabled = true;
             btn.textContent = "⏳ Analizando...";
             try {
-              sess.aiAnalysis = await runBodyFatAiOnSession(sess);
+              sess.aiAnalysis = await runBodyFatAiOnSession(sess, (msg) => {
+                btn.textContent = msg.includes("2/3") ? "⏳ Reintentando (2/3)..." : msg.includes("3/3") ? "⏳ Reintentando (3/3)..." : "⏳ Reintentando...";
+              });
               persistProgressPhotos();
               renderHistoryView();
               renderCompareView();
             } catch (err) {
               btn.disabled = false;
-              btn.textContent = "✨ Estimar % Grasa IA";
-              if (typeof showToast === "function") showToast("⚠️ " + (err.message || "No se pudo analizar"));
+              btn.textContent = "🔄 Reintentar análisis IA";
+              if (typeof showToast === "function") showToast("🐱 " + (err.message || "La IA está con mucha demanda, intentá en unos instantes."));
             }
           });
         });
