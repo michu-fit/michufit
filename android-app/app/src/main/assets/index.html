@@ -2754,6 +2754,93 @@
       font-variant-numeric: tabular-nums;
       white-space: nowrap;
     }
+    .bp-ruler-tick.is-last-weight::before {
+      content: "";
+      position: absolute;
+      bottom: 2px;
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: #38bdf8;
+      box-shadow: 0 0 6px rgba(56, 189, 248, 0.85);
+      z-index: 1;
+    }
+    .prog-weight-val-box {
+      display: inline-flex;
+      align-items: baseline;
+      justify-content: center;
+      min-width: 92px;
+    }
+    .prog-weight-num-input {
+      width: 68px;
+      background: transparent;
+      border: none;
+      border-bottom: 1.5px dashed transparent;
+      color: var(--text);
+      font-family: 'Outfit', sans-serif;
+      font-size: 1.65rem;
+      font-weight: 900;
+      font-variant-numeric: tabular-nums;
+      text-align: right;
+      line-height: 1;
+      padding: 0 2px;
+      outline: none;
+      -moz-appearance: textfield;
+      appearance: textfield;
+      transition: border-color 0.15s ease;
+    }
+    .prog-weight-num-input:hover,
+    .prog-weight-num-input:focus {
+      border-bottom-color: var(--accent);
+    }
+    .prog-weight-num-input::-webkit-outer-spin-button,
+    .prog-weight-num-input::-webkit-inner-spin-button {
+      -webkit-appearance: none;
+      margin: 0;
+    }
+    .prog-weight-diff-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 6px;
+      font-size: 0.75rem;
+      color: var(--text-muted);
+    }
+    .prog-weight-diff-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 9px;
+      border-radius: 999px;
+      font-weight: 800;
+      font-size: 0.73rem;
+      font-variant-numeric: tabular-nums;
+      background: rgba(148, 163, 184, 0.14);
+      color: var(--text-muted);
+    }
+    .prog-weight-diff-pill.good {
+      background: rgba(34, 197, 94, 0.15);
+      color: #16a34a;
+    }
+    .prog-weight-diff-pill.warn {
+      background: rgba(245, 158, 11, 0.16);
+      color: #d97706;
+    }
+    .prog-weight-reset-btn {
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text-muted);
+      border-radius: 999px;
+      padding: 2px 8px;
+      font-size: 0.7rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .prog-weight-reset-btn:hover {
+      color: var(--text);
+      border-color: var(--accent);
+    }
     .bp-step-pill {
       font-size: 0.72rem;
       font-weight: 800;
@@ -3822,14 +3909,38 @@
           <div class="card-header">
             <div class="card-title">📉 Curva de Peso y Tendencia (Promedio 7d)</div>
           </div>
-          <form id="weightLogForm" style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:16px;">
-            <input type="date" id="weightDateInput" required
-              style="padding:9px 12px;border-radius:10px;border:1px solid var(--border);background:var(--bg-card);color:var(--text);" />
-            <input type="number" id="weightValueInput" step="0.1" min="35" max="250" placeholder="Peso en kg (ej: 82.3)" required
-              style="width:155px;padding:9px 12px;border-radius:10px;border:1px solid var(--border);background:var(--bg-card);color:var(--text);" />
-            <input type="text" id="weightNoteInput" placeholder="Nota (ej: En ayunas)"
-              style="flex:1;min-width:140px;padding:9px 12px;border-radius:10px;border:1px solid var(--border);background:var(--bg-card);color:var(--text);" />
-            <button type="submit" class="btn btn-primary">+ Registrar Peso</button>
+          <form id="weightLogForm" style="display:flex;flex-direction:column;gap:10px;margin-bottom:16px;">
+            <div class="bp-ruler-card" id="progWeightRuler_card">
+              <div class="bp-ruler-head">
+                <span class="bp-ruler-label">⚖️ PESO ACTUAL</span>
+                <div class="bp-ruler-val-wrap">
+                  <button type="button" class="bp-ruler-nudge" id="progWeightRuler_minus" aria-label="Restar 0.1 kg" title="Restar 0.1 kg">−</button>
+                  <div class="bp-ruler-val prog-weight-val-box" title="Deslizá la regla o tocá el número para escribirlo">
+                    <input type="number" id="weightValueInput" class="prog-weight-num-input" step="0.1" min="35" max="250" inputmode="decimal" required value="75.0" aria-label="Peso en kg" />
+                    <small>kg</small>
+                  </div>
+                  <button type="button" class="bp-ruler-nudge" id="progWeightRuler_plus" aria-label="Sumar 0.1 kg" title="Sumar 0.1 kg">+</button>
+                </div>
+              </div>
+              <div class="bp-ruler-viewport" id="progWeightRuler_vp" title="Arrastrá o usá la rueda del mouse para ajustar de a 0.1 kg">
+                <div class="bp-ruler-needle"></div>
+                <div class="bp-ruler-track" id="progWeightRuler_track"></div>
+              </div>
+              <div class="prog-weight-diff-bar" id="progWeightDiffBar">
+                <span id="progWeightLastRef">Último registro: —</span>
+                <div style="display:inline-flex;align-items:center;gap:6px;">
+                  <span class="prog-weight-diff-pill" id="progWeightDiffPill">= Sin cambios</span>
+                  <button type="button" class="prog-weight-reset-btn" id="progWeightResetBtn" style="display:none;" title="Volver al último peso registrado">↺ Último</button>
+                </div>
+              </div>
+            </div>
+            <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
+              <input type="date" id="weightDateInput" required
+                style="padding:9px 12px;border-radius:10px;border:1px solid var(--border);background:var(--bg-card);color:var(--text);" />
+              <input type="text" id="weightNoteInput" placeholder="Nota (ej: En ayunas)"
+                style="flex:1;min-width:140px;padding:9px 12px;border-radius:10px;border:1px solid var(--border);background:var(--bg-card);color:var(--text);" />
+              <button type="submit" class="btn btn-primary">+ Registrar Peso</button>
+            </div>
           </form>
 
           <div class="chart-box" id="weightChartContainer"></div>
@@ -12961,10 +13072,16 @@
         btn.addEventListener("click", () => {
           const d = btn.getAttribute("data-del-weight");
           appData.weightLog = appData.weightLog.filter(w => w.date !== d);
+          if (typeof resetProgressWeightRulerDirty === "function") resetProgressWeightRulerDirty();
           saveToServer();
           renderProgressCharts();
         });
       });
+
+      // Sincronizar regla deslizable de peso con el último valor registrado
+      if (typeof syncProgressWeightRuler === "function") {
+        syncProgressWeightRuler(logs);
+      }
 
       // 2. Gráfico de Barras desde el primer día con datos (o desde la fecha elegida por el usuario)
       const targets = computeNutritionTargets();
@@ -16177,19 +16294,229 @@
       applyMichuPopupSetting(!cur, { persist: true });
     });
 
+    // Regla horizontal deslizable de peso en Progreso (recuerda último peso y muestra diferencia en vivo)
+    const PROG_W_MIN = 35;
+    const PROG_W_MAX = 220;
+    const PROG_W_STEP = 0.1;
+    const PROG_W_PX_PER_STEP = 9;
+    let progWeightRulerInitDone = false;
+    let progWeightRulerDirty = false;
+    let progWeightCurrentVal = 75.0;
+    let progWeightLastBaseline = null;
+    let progWeightLastDate = "";
+
+    function resetProgressWeightRulerDirty() {
+      progWeightRulerDirty = false;
+    }
+
+    function updateProgressWeightDiffUI() {
+      const refEl = document.getElementById("progWeightLastRef");
+      const pillEl = document.getElementById("progWeightDiffPill");
+      const resetBtn = document.getElementById("progWeightResetBtn");
+      if (!refEl || !pillEl) return;
+
+      if (progWeightLastBaseline === null || !Number.isFinite(progWeightLastBaseline)) {
+        refEl.textContent = "Primer registro en tu curva de peso";
+        pillEl.textContent = "✨ Nuevo";
+        pillEl.className = "prog-weight-diff-pill";
+        if (resetBtn) resetBtn.style.display = "none";
+        return;
+      }
+
+      const dateTag = progWeightLastDate ? ` (${progWeightLastDate.slice(5).split("-").reverse().join("/")})` : "";
+      refEl.innerHTML = `Último: <strong style="color:var(--text);">${progWeightLastBaseline.toFixed(1)} kg</strong>${dateTag}`;
+
+      const diff = Math.round((progWeightCurrentVal - progWeightLastBaseline) * 10) / 10;
+      const goalW = Number(appData?.profile?.goalWeight);
+      const wantsGain = Number.isFinite(goalW) && goalW > progWeightLastBaseline + 0.2;
+
+      if (Math.abs(diff) < 0.05) {
+        pillEl.textContent = "= Igual al último";
+        pillEl.className = "prog-weight-diff-pill";
+        if (resetBtn) resetBtn.style.display = "none";
+      } else {
+        const sign = diff > 0 ? "+" : "−";
+        const absStr = Math.abs(diff).toFixed(1);
+        const isGood = wantsGain ? diff > 0 : diff < 0;
+        pillEl.textContent = `${diff > 0 ? "📈" : "📉"} ${sign}${absStr} kg vs último`;
+        pillEl.className = `prog-weight-diff-pill ${isGood ? "good" : "warn"}`;
+        if (resetBtn) resetBtn.style.display = "inline-flex";
+      }
+    }
+
+    function setProgressWeightRulerValue(rawVal, opts = {}) {
+      const { syncInput = true, vibrate = false, markDirty = false } = opts;
+      const snapped = Math.round(Number(rawVal) / PROG_W_STEP) * PROG_W_STEP;
+      const clamped = Math.max(PROG_W_MIN, Math.min(PROG_W_MAX, Math.round(snapped * 10) / 10));
+      const changed = Math.abs(clamped - progWeightCurrentVal) > 0.001;
+      progWeightCurrentVal = clamped;
+      if (markDirty) progWeightRulerDirty = true;
+
+      const track = document.getElementById("progWeightRuler_track");
+      if (track) {
+        const curSteps = Math.round((clamped - PROG_W_MIN) / PROG_W_STEP);
+        track.style.transform = `translateX(${-(curSteps * PROG_W_PX_PER_STEP + PROG_W_PX_PER_STEP / 2)}px)`;
+      }
+      if (syncInput) {
+        const inp = document.getElementById("weightValueInput");
+        if (inp) inp.value = clamped.toFixed(1);
+      }
+      if (changed && vibrate && navigator.vibrate) {
+        try { navigator.vibrate(5); } catch (_) {}
+      }
+      updateProgressWeightDiffUI();
+    }
+
+    function initProgressWeightRulerOnce() {
+      if (progWeightRulerInitDone) return;
+      const vp = document.getElementById("progWeightRuler_vp");
+      const track = document.getElementById("progWeightRuler_track");
+      const inp = document.getElementById("weightValueInput");
+      if (!vp || !track || !inp) return;
+      progWeightRulerInitDone = true;
+
+      // Construir marcas de 0.1 kg (mayor cada 1 kg, media cada 0.5 kg)
+      const stepsCount = Math.round((PROG_W_MAX - PROG_W_MIN) / PROG_W_STEP);
+      const parts = new Array(stepsCount + 1);
+      for (let i = 0; i <= stepsCount; i++) {
+        const valTenths = Math.round(PROG_W_MIN * 10) + i;
+        const isMajor = (valTenths % 10) === 0;
+        const isMid = !isMajor && (valTenths % 5) === 0;
+        const cls = isMajor ? "major" : (isMid ? "mid" : "");
+        parts[i] = `<div class="bp-ruler-tick ${cls}" data-wt="${valTenths}" style="width:${PROG_W_PX_PER_STEP}px;">${isMajor ? `<span>${valTenths / 10}</span>` : ""}</div>`;
+      }
+      track.innerHTML = parts.join("");
+
+      // Botones − / + con soporte de tap rápido y mantener presionado
+      const bindHoldNudge = (btnId, delta) => {
+        const btn = document.getElementById(btnId);
+        if (!btn) return;
+        let holdTimer = null;
+        let repeatTimer = null;
+        let didHold = false;
+        const stopHold = () => {
+          clearTimeout(holdTimer);
+          clearInterval(repeatTimer);
+          holdTimer = null;
+          repeatTimer = null;
+        };
+        btn.addEventListener("pointerdown", (e) => {
+          e.preventDefault();
+          didHold = false;
+          setProgressWeightRulerValue(progWeightCurrentVal + delta, { vibrate: true, markDirty: true });
+          holdTimer = setTimeout(() => {
+            didHold = true;
+            repeatTimer = setInterval(() => {
+              setProgressWeightRulerValue(progWeightCurrentVal + delta, { vibrate: false, markDirty: true });
+            }, 65);
+          }, 340);
+        });
+        btn.addEventListener("pointerup", stopHold);
+        btn.addEventListener("pointerleave", stopHold);
+        btn.addEventListener("pointercancel", stopHold);
+        btn.addEventListener("click", (e) => {
+          if (didHold) { e.preventDefault(); didHold = false; }
+        });
+      };
+      bindHoldNudge("progWeightRuler_minus", -PROG_W_STEP);
+      bindHoldNudge("progWeightRuler_plus", PROG_W_STEP);
+
+      // Rueda del mouse sobre la regla
+      vp.addEventListener("wheel", (e) => {
+        e.preventDefault();
+        setProgressWeightRulerValue(progWeightCurrentVal + (e.deltaY > 0 ? PROG_W_STEP : -PROG_W_STEP), { vibrate: false, markDirty: true });
+      }, { passive: false });
+
+      // Arrastre táctil y con mouse
+      let dragging = false;
+      let startX = 0;
+      let startVal = progWeightCurrentVal;
+      vp.addEventListener("pointerdown", (e) => {
+        vp.setPointerCapture?.(e.pointerId);
+        dragging = true;
+        startX = e.clientX;
+        startVal = progWeightCurrentVal;
+      });
+      vp.addEventListener("pointermove", (e) => {
+        if (!dragging) return;
+        const dx = startX - e.clientX;
+        const deltaSteps = dx / PROG_W_PX_PER_STEP;
+        setProgressWeightRulerValue(startVal + deltaSteps * PROG_W_STEP, { vibrate: true, markDirty: true });
+      });
+      const stopDrag = () => { dragging = false; };
+      vp.addEventListener("pointerup", stopDrag);
+      vp.addEventListener("pointercancel", stopDrag);
+
+      // Edición directa por teclado del número
+      inp.addEventListener("input", () => {
+        const parsed = parseFloat(String(inp.value).replace(",", "."));
+        if (Number.isFinite(parsed) && parsed >= PROG_W_MIN && parsed <= PROG_W_MAX) {
+          setProgressWeightRulerValue(parsed, { syncInput: false, vibrate: false, markDirty: true });
+        }
+      });
+      inp.addEventListener("blur", () => {
+        const parsed = parseFloat(String(inp.value).replace(",", "."));
+        const fallback = progWeightLastBaseline ?? progWeightCurrentVal;
+        setProgressWeightRulerValue(Number.isFinite(parsed) ? parsed : fallback, { syncInput: true, vibrate: false, markDirty: true });
+      });
+
+      // Botón volver al último peso
+      document.getElementById("progWeightResetBtn")?.addEventListener("click", () => {
+        if (progWeightLastBaseline !== null) {
+          progWeightRulerDirty = false;
+          setProgressWeightRulerValue(progWeightLastBaseline, { syncInput: true, vibrate: true, markDirty: false });
+        }
+      });
+    }
+
+    function syncProgressWeightRuler(sortedLogs) {
+      initProgressWeightRulerOnce();
+      const logs = Array.isArray(sortedLogs) ? sortedLogs : [...(appData.weightLog || [])].sort((a, b) => a.date.localeCompare(b.date));
+      const lastEntry = logs.length > 0 ? logs[logs.length - 1] : null;
+      const profileW = Number(appData?.profile?.weight);
+
+      if (lastEntry && Number.isFinite(Number(lastEntry.weight))) {
+        progWeightLastBaseline = Math.round(Number(lastEntry.weight) * 10) / 10;
+        progWeightLastDate = lastEntry.date || "";
+      } else if (Number.isFinite(profileW) && profileW >= PROG_W_MIN && profileW <= PROG_W_MAX) {
+        progWeightLastBaseline = Math.round(profileW * 10) / 10;
+        progWeightLastDate = "";
+      } else {
+        progWeightLastBaseline = null;
+        progWeightLastDate = "";
+      }
+
+      // Marcar el tick del último peso en la regla (punto azul sutil)
+      const track = document.getElementById("progWeightRuler_track");
+      if (track) {
+        track.querySelectorAll(".bp-ruler-tick.is-last-weight").forEach(el => el.classList.remove("is-last-weight"));
+        if (progWeightLastBaseline !== null) {
+          const wtTenths = Math.round(progWeightLastBaseline * 10);
+          track.querySelector(`.bp-ruler-tick[data-wt="${wtTenths}"]`)?.classList.add("is-last-weight");
+        }
+      }
+
+      if (!progWeightRulerDirty) {
+        const target = progWeightLastBaseline ?? 75.0;
+        setProgressWeightRulerValue(target, { syncInput: true, vibrate: false, markDirty: false });
+      } else {
+        updateProgressWeightDiffUI();
+      }
+    }
+
     // Registro de peso
     document.getElementById("weightLogForm").addEventListener("submit", (e) => {
       e.preventDefault();
       const d = document.getElementById("weightDateInput").value || selectedDate;
-      const w = Number(document.getElementById("weightValueInput").value);
+      const w = Math.round(Number(document.getElementById("weightValueInput").value) * 10) / 10;
       const note = document.getElementById("weightNoteInput").value.trim();
-      if (!w) return;
+      if (!w || !Number.isFinite(w)) return;
 
       appData.weightLog = (appData.weightLog || []).filter(item => item.date !== d);
       appData.weightLog.push({ date: d, weight: w, note });
       appData.profile.weight = w;
 
-      document.getElementById("weightValueInput").value = "";
+      progWeightRulerDirty = false;
       document.getElementById("weightNoteInput").value = "";
       saveToServer();
       renderAll();
