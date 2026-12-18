@@ -29384,9 +29384,10 @@ Respondé en español rioplatense ("vos"), en 2 a 3 oraciones cortas y contunden
 
       async function fetchFreshAnalyticsFromCloud() {
         try {
+          if (typeof sbEnsureFreshJwt === "function") await sbEnsureFreshJwt();
           const r = await sbFetchWithTimeout(
             `${SUPABASE_TABLE_URL}?id=in.(sys-analytics-sessions,sys-analytics-wizard)&select=id,user_doc`,
-            { headers: { "apikey": SUPABASE_KEY, "Authorization": `Bearer ${SUPABASE_KEY}`, "Cache-Control": "no-store" } },
+            { headers: sbAuthHeaders({ "Cache-Control": "no-store" }) },
             10000
           );
           if (r.ok) {
@@ -29871,16 +29872,33 @@ Respondé en español rioplatense ("vos"), en 2 a 3 oraciones cortas y contunden
         if (btnEl) btnEl.disabled = true;
         if (isTextBtn) btnEl.textContent = "⏳ Generando código...";
         try {
+          if (typeof sbEnsureFreshJwt === "function") await sbEnsureFreshJwt();
+          // Si todavía no estaba marcado como vinculado, re-chequear rápido con JWT antes de generar código nuevo
+          if (!_isWhatsappLinked) {
+            try {
+              const rCheck = await sbFetchWithTimeout(
+                `${WSP_LINKS_URL}?user_id=eq.${encodeURIComponent(currentUserInfo.id)}&status=eq.linked&order=updated_at.desc&limit=1`,
+                { headers: sbAuthHeaders({ "Cache-Control": "no-store" }) },
+                5000
+              );
+              if (rCheck.ok) {
+                const linkedRows = await rCheck.json();
+                if (linkedRows && linkedRows[0] && linkedRows[0].phone) {
+                  _isWhatsappLinked = true;
+                  openWhatsappUniversalUrl(`https://wa.me/${MICHU_WSP_PHONE}`);
+                  return;
+                }
+              }
+            } catch (_) {}
+          }
           const code = Math.random().toString(36).slice(2, 8).toUpperCase();
           const userName = (appData?.profile?.name || currentUserInfo.name || "Usuario").trim();
           const res = await sbFetchWithTimeout(WSP_LINKS_URL, {
             method: "POST",
-            headers: {
-              apikey: SUPABASE_KEY,
-              Authorization: `Bearer ${SUPABASE_KEY}`,
+            headers: sbAuthHeaders({
               "Content-Type": "application/json",
               Prefer: "return=minimal"
-            },
+            }),
             body: JSON.stringify([{
               user_id: String(currentUserInfo.id),
               user_name: userName,
@@ -29918,9 +29936,10 @@ Respondé en español rioplatense ("vos"), en 2 a 3 oraciones cortas y contunden
           return;
         }
         try {
+          if (typeof sbEnsureFreshJwt === "function") await sbEnsureFreshJwt();
           const r = await sbFetchWithTimeout(
             `${WSP_LINKS_URL}?user_id=eq.${encodeURIComponent(currentUserInfo.id)}&status=eq.linked&order=updated_at.desc&limit=1`,
-            { headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}`, "Cache-Control": "no-store" } },
+            { headers: sbAuthHeaders({ "Cache-Control": "no-store" }) },
             6000
           );
           if (!r.ok) return;
@@ -29965,16 +29984,15 @@ Respondé en español rioplatense ("vos"), en 2 a 3 oraciones cortas y contunden
           if (!currentUserInfo || !currentUserInfo.id) return;
           if (!confirm("¿Desvincular tu número de WhatsApp de Michu Fit?")) return;
           try {
+            if (typeof sbEnsureFreshJwt === "function") await sbEnsureFreshJwt();
             await sbFetchWithTimeout(
               `${WSP_LINKS_URL}?user_id=eq.${encodeURIComponent(currentUserInfo.id)}&status=eq.linked`,
               {
                 method: "PATCH",
-                headers: {
-                  apikey: SUPABASE_KEY,
-                  Authorization: `Bearer ${SUPABASE_KEY}`,
+                headers: sbAuthHeaders({
                   "Content-Type": "application/json",
                   Prefer: "return=minimal"
-                },
+                }),
                 body: JSON.stringify({ status: "revoked", updated_at: new Date().toISOString() })
               },
               8000
