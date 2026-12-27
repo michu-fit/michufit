@@ -3989,9 +3989,10 @@
               </label>
             </div>
             <div style="grid-column: 1 / -1; margin-top: 6px;">
-              <button type="submit" class="btn btn-primary" style="width:100%;padding:12px;">
+              <button type="submit" id="btnSaveProfileCalc" class="btn btn-primary" style="width:100%;padding:12px;transition:background 0.2s ease, opacity 0.2s ease;">
                 💾 Guardar y Actualizar Plan Nutricional
               </button>
+              <div id="profileSaveStatusMsg" role="status" aria-live="polite" style="display:none;margin-top:8px;padding:9px 12px;border-radius:10px;font-size:0.82rem;font-weight:700;text-align:center;"></div>
             </div>
           </form>
         </div>
@@ -16358,8 +16359,27 @@
       }
     });
 
-    document.getElementById("profileCalcForm").addEventListener("submit", (e) => {
+    let _profileSaveFeedbackTimer = null;
+    document.getElementById("profileCalcForm").addEventListener("submit", async (e) => {
       e.preventDefault();
+      const saveBtn = document.getElementById("btnSaveProfileCalc");
+      const statusEl = document.getElementById("profileSaveStatusMsg");
+      if (_profileSaveFeedbackTimer) {
+        clearTimeout(_profileSaveFeedbackTimer);
+        _profileSaveFeedbackTimer = null;
+      }
+      if (saveBtn) {
+        saveBtn.disabled = true;
+        saveBtn.style.opacity = "0.85";
+        saveBtn.textContent = "⏳ Guardando...";
+      }
+      if (statusEl) {
+        statusEl.style.display = "block";
+        statusEl.style.background = "rgba(56, 189, 248, 0.14)";
+        statusEl.style.color = "#0284c7";
+        statusEl.textContent = "⏳ Guardando tus cambios en la nube...";
+      }
+
       appData.profile.name = document.getElementById("profName").value.trim() || "Campeón";
       appData.profile.sex = document.getElementById("profSex").value;
       appData.profile.age = Number(document.getElementById("profAge").value) || 29;
@@ -16392,9 +16412,42 @@
       if (selectedConds.includes("lactose")) syncedAllergies.push("Lácteos / Lactosa");
       appData.profile.allergies = syncedAllergies;
 
-      saveToServer();
-      renderAll();
-      setRaccoonSpeech(generateContextualRaccoonComment());
+      try {
+        await Promise.all([
+          Promise.resolve(saveToServer()),
+          new Promise(r => setTimeout(r, 420))
+        ]);
+        renderAll();
+        setRaccoonSpeech(generateContextualRaccoonComment());
+
+        if (saveBtn) {
+          saveBtn.disabled = false;
+          saveBtn.style.opacity = "1";
+          saveBtn.textContent = "✅ ¡Guardado!";
+        }
+        if (statusEl) {
+          statusEl.style.display = "block";
+          statusEl.style.background = "rgba(34, 197, 94, 0.16)";
+          statusEl.style.color = "#15803d";
+          statusEl.textContent = "✅ ¡Perfil, plan nutricional y preferencias de WhatsApp guardados!";
+        }
+        _profileSaveFeedbackTimer = setTimeout(() => {
+          if (saveBtn) saveBtn.textContent = "💾 Guardar y Actualizar Plan Nutricional";
+          if (statusEl) statusEl.style.display = "none";
+        }, 3200);
+      } catch (_) {
+        if (saveBtn) {
+          saveBtn.disabled = false;
+          saveBtn.style.opacity = "1";
+          saveBtn.textContent = "💾 Guardar y Actualizar Plan Nutricional";
+        }
+        if (statusEl) {
+          statusEl.style.display = "block";
+          statusEl.style.background = "rgba(239, 68, 68, 0.14)";
+          statusEl.style.color = "#dc2626";
+          statusEl.textContent = "⚠️ Guardado localmente; revisá tu conexión para sincronizar.";
+        }
+      }
     });
 
     document.getElementById("profTheme")?.addEventListener("change", (e) => {
