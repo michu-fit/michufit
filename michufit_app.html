@@ -2841,6 +2841,57 @@
       color: var(--text);
       border-color: var(--accent);
     }
+    .health-cond-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(195px, 1fr));
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+    .health-cond-pill {
+      display: flex !important;
+      align-items: center;
+      gap: 8px;
+      padding: 9px 12px;
+      border-radius: 12px;
+      border: 1.5px solid var(--border);
+      background: var(--bg-card);
+      color: var(--text);
+      font-size: 0.82rem;
+      font-weight: 700;
+      line-height: 1.25;
+      cursor: pointer;
+      transition: border-color 0.15s ease, background 0.15s ease;
+      margin: 0 !important;
+    }
+    .health-cond-pill:has(input:checked) {
+      border-color: var(--accent);
+      background: rgba(14, 159, 119, 0.1);
+    }
+    .health-cond-pill input[type="checkbox"],
+    .health-simple-toggle input[type="checkbox"] {
+      width: 17px !important;
+      min-width: 17px !important;
+      height: 17px !important;
+      padding: 0 !important;
+      margin: 0 !important;
+      flex: 0 0 auto;
+      accent-color: var(--accent);
+      cursor: pointer;
+    }
+    .health-simple-toggle {
+      display: flex !important;
+      align-items: flex-start;
+      gap: 9px;
+      margin-top: 12px !important;
+      padding: 10px 12px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: var(--bg-card);
+      font-size: 0.8rem;
+      line-height: 1.35;
+      color: var(--text);
+      cursor: pointer;
+    }
     .bp-step-pill {
       font-size: 0.72rem;
       font-weight: 800;
@@ -3892,24 +3943,30 @@
               <small style="color:var(--text-muted);font-size:0.75rem;display:block;margin-bottom:10px;line-height:1.4;">
                 Marcá tus condiciones para que Michu adapte el <strong>Semáforo de Alimentos (🟢/🟡/🔴)</strong> cuando preguntes por WhatsApp, las recetas y tus topes de azúcares/sodio/fibra.
               </small>
-              <div id="profHealthCondsWrap" style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px;">
-                <label class="chip" style="cursor:pointer;display:inline-flex;align-items:center;gap:6px;padding:7px 11px;">
-                  <input type="checkbox" class="prof-health-cond-cb" value="triglycerides" /> 🫀 Triglicéridos altos
+              <div id="profHealthCondsWrap" class="health-cond-grid">
+                <label class="health-cond-pill">
+                  <input type="checkbox" class="prof-health-cond-cb" value="triglycerides" />
+                  <span>🫀 Triglicéridos altos</span>
                 </label>
-                <label class="chip" style="cursor:pointer;display:inline-flex;align-items:center;gap:6px;padding:7px 11px;">
-                  <input type="checkbox" class="prof-health-cond-cb" value="cholesterol" /> ❤️ Colesterol LDL alto
+                <label class="health-cond-pill">
+                  <input type="checkbox" class="prof-health-cond-cb" value="cholesterol" />
+                  <span>❤️ Colesterol LDL alto</span>
                 </label>
-                <label class="chip" style="cursor:pointer;display:inline-flex;align-items:center;gap:6px;padding:7px 11px;">
-                  <input type="checkbox" class="prof-health-cond-cb" value="diabetes" /> 🩺 Diabetes / Glucosa / RI
+                <label class="health-cond-pill">
+                  <input type="checkbox" class="prof-health-cond-cb" value="diabetes" />
+                  <span>🩺 Diabetes / Glucosa / RI</span>
                 </label>
-                <label class="chip" style="cursor:pointer;display:inline-flex;align-items:center;gap:6px;padding:7px 11px;">
-                  <input type="checkbox" class="prof-health-cond-cb" value="hypertension" /> 💓 Hipertensión / Bajo sodio
+                <label class="health-cond-pill">
+                  <input type="checkbox" class="prof-health-cond-cb" value="hypertension" />
+                  <span>💓 Hipertensión / Bajo sodio</span>
                 </label>
-                <label class="chip" style="cursor:pointer;display:inline-flex;align-items:center;gap:6px;padding:7px 11px;">
-                  <input type="checkbox" class="prof-health-cond-cb" value="celiac" /> 🌾 Sin TACC / Celíaco
+                <label class="health-cond-pill">
+                  <input type="checkbox" class="prof-health-cond-cb" value="celiac" />
+                  <span>🌾 Sin TACC / Celíaco</span>
                 </label>
-                <label class="chip" style="cursor:pointer;display:inline-flex;align-items:center;gap:6px;padding:7px 11px;">
-                  <input type="checkbox" class="prof-health-cond-cb" value="lactose" /> 🥛 Sin lactosa
+                <label class="health-cond-pill">
+                  <input type="checkbox" class="prof-health-cond-cb" value="lactose" />
+                  <span>🥛 Sin lactosa</span>
                 </label>
               </div>
               <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;">
@@ -3926,8 +3983,8 @@
                   </select>
                 </div>
               </div>
-              <label style="display:inline-flex;align-items:center;gap:8px;margin-top:10px;font-size:0.8rem;color:var(--text);cursor:pointer;">
-                <input type="checkbox" id="profSimpleHealthMode" />
+              <label class="health-simple-toggle">
+                <input type="checkbox" id="profSimpleHealthMode" style="margin-top:2px !important;" />
                 <span>👵 <strong>Modo claro y amigable (adultos mayores / foco salud):</strong> explicaciones sencillas y afectuosas, sin jerga fitness.</span>
               </label>
             </div>
