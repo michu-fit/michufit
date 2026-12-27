@@ -191,12 +191,31 @@ function decodeBase64ToBytes(b64: string): Uint8Array {
   return out;
 }
 
+function downsamplePcm16(samples: Int16Array, fromRate: number, toRate: number): Int16Array {
+  if (fromRate <= toRate || toRate <= 0) return samples;
+  const ratio = fromRate / toRate;
+  const outLen = Math.floor(samples.length / ratio);
+  const out = new Int16Array(outLen);
+  for (let i = 0; i < outLen; i++) {
+    const pos = i * ratio;
+    const idx = Math.floor(pos);
+    const frac = pos - idx;
+    const s0 = samples[idx] || 0;
+    const s1 = samples[Math.min(idx + 1, samples.length - 1)] || s0;
+    out[i] = Math.round(s0 + (s1 - s0) * frac);
+  }
+  return out;
+}
+
 async function encodePcm16ToMp3(pcmBytes: Uint8Array, sampleRate = 24000): Promise<{ mp3: Uint8Array | null; error?: string }> {
   try {
     if (!Mp3Encoder) return { mp3: null, error: "Mp3Encoder no disponible" };
 
-    const samples = new Int16Array(pcmBytes.buffer, pcmBytes.byteOffset, Math.floor(pcmBytes.byteLength / 2));
-    const encoder = new Mp3Encoder(1, sampleRate, 64);
+    const rawSamples = new Int16Array(pcmBytes.buffer, pcmBytes.byteOffset, Math.floor(pcmBytes.byteLength / 2));
+    // Reducir a 16kHz mono para minimizar CPU en Supabase Edge Functions y mantener voz nítida en WhatsApp
+    const targetRate = sampleRate > 16000 ? 16000 : sampleRate;
+    const samples = targetRate < sampleRate ? downsamplePcm16(rawSamples, sampleRate, targetRate) : rawSamples;
+    const encoder = new Mp3Encoder(1, targetRate, 32);
     const blockSize = 1152;
     const chunks: Uint8Array[] = [];
 
@@ -228,77 +247,74 @@ async function encodePcm16ToMp3(pcmBytes: Uint8Array, sampleRate = 24000): Promi
 }
 
 async function generateGeminiTtsMp3(spokenText: string): Promise<{ mp3: Uint8Array | null; error?: string }> {
-  const clean = cleanTextForSpeech(spokenText);
+  // Limitar a 280 chars (~10-12s de audio) para evitar timeout de CPU al codificar MP3 en Edge Function
+  const clean = cleanTextForSpeech(spokenText).slice(0, 280);
   if (!clean || clean.length < 4) return { mp3: null, error: "Texto vacío para TTS" };
   const apiKey = await getGeminiApiKey();
   if (!apiKey) return { mp3: null, error: "Falta GEMINI_API_KEY" };
 
-  const ttsModels = ["gemini-2.5-flash-preview-tts", "gemini-2.5-pro-preview-tts"];
-  let lastErr = "Sin respuesta de Gemini TTS";
-
-  for (const ttsModel of ttsModels) {
-    const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), 18000);
-    try {
-      const res = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${ttsModel}:generateContent?key=${encodeURIComponent(apiKey)}`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          signal: ctrl.signal,
-          body: JSON.stringify({
-            contents: [
-              {
-                role: "user",
-                parts: [
-                  {
-                    text: `Leé en voz alta en español rioplatense cálido, claro y pausado. No agregues comentarios extra, solo leé el mensaje:\n\n${clean}`,
-                  },
-                ],
-              },
-            ],
-            generationConfig: {
-              responseModalities: ["AUDIO"],
-              speechConfig: {
-                voiceConfig: {
-                  prebuiltVoiceConfig: { voiceName: "Aoede" },
+  const ttsModel = "gemini-2.5-flash-preview-tts";
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 14000);
+  try {
+    const res = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/${ttsModel}:generateContent?key=${encodeURIComponent(apiKey)}`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        signal: ctrl.signal,
+        body: JSON.stringify({
+          contents: [
+            {
+              role: "user",
+              parts: [
+                {
+                  text: `Leé en voz alta en español rioplatense cálido y claro. Solo leé el texto:\n${clean}`,
                 },
+              ],
+            },
+          ],
+          generationConfig: {
+            responseModalities: ["AUDIO"],
+            speechConfig: {
+              voiceConfig: {
+                prebuiltVoiceConfig: { voiceName: "Aoede" },
               },
             },
-          }),
-        },
-      );
-      if (!res.ok) {
-        const errBody = await res.text().catch(() => "");
-        lastErr = `${ttsModel} HTTP ${res.status}: ${errBody.slice(0, 140)}`;
-        console.error("Gemini TTS HTTP error:", lastErr);
-        continue;
-      }
-      const json = await res.json();
-      const parts = json?.candidates?.[0]?.content?.parts || [];
-      const audioPart = parts.find((p: any) => p?.inlineData?.data || p?.inline_data?.data);
-      const inline = audioPart?.inlineData || audioPart?.inline_data;
-      if (!inline?.data) {
-        lastErr = `${ttsModel} no devolvió inlineData de audio`;
-        console.error("Gemini TTS empty audio:", JSON.stringify(json).slice(0, 220));
-        continue;
-      }
-
-      const mime = String(inline.mimeType || inline.mime_type || "audio/L16;rate=24000");
-      const rateMatch = mime.match(/rate=(\d+)/i);
-      const sampleRate = rateMatch ? Number(rateMatch[1]) : 24000;
-      const rawBytes = decodeBase64ToBytes(inline.data);
-
-      if (mime.includes("mpeg") || mime.includes("mp3")) return { mp3: rawBytes };
-      return await encodePcm16ToMp3(rawBytes, sampleRate);
-    } catch (err: any) {
-      lastErr = `${ttsModel} exception: ${String(err?.message || err).slice(0, 140)}`;
-      console.error("Gemini TTS error:", lastErr);
-    } finally {
-      clearTimeout(timer);
+          },
+        }),
+      },
+    );
+    if (!res.ok) {
+      const errBody = await res.text().catch(() => "");
+      const errStr = `${ttsModel} HTTP ${res.status}: ${errBody.slice(0, 140)}`;
+      console.error("Gemini TTS HTTP error:", errStr);
+      return { mp3: null, error: errStr };
     }
+    const json = await res.json();
+    const parts = json?.candidates?.[0]?.content?.parts || [];
+    const audioPart = parts.find((p: any) => p?.inlineData?.data || p?.inline_data?.data);
+    const inline = audioPart?.inlineData || audioPart?.inline_data;
+    if (!inline?.data) {
+      const errStr = `${ttsModel} no devolvió inlineData de audio`;
+      console.error("Gemini TTS empty audio:", JSON.stringify(json).slice(0, 220));
+      return { mp3: null, error: errStr };
+    }
+
+    const mime = String(inline.mimeType || inline.mime_type || "audio/L16;rate=24000");
+    const rateMatch = mime.match(/rate=(\d+)/i);
+    const sampleRate = rateMatch ? Number(rateMatch[1]) : 24000;
+    const rawBytes = decodeBase64ToBytes(inline.data);
+
+    if (mime.includes("mpeg") || mime.includes("mp3")) return { mp3: rawBytes };
+    return await encodePcm16ToMp3(rawBytes, sampleRate);
+  } catch (err: any) {
+    const errStr = `${ttsModel} exception: ${String(err?.message || err).slice(0, 140)}`;
+    console.error("Gemini TTS error:", errStr);
+    return { mp3: null, error: errStr };
+  } finally {
+    clearTimeout(timer);
   }
-  return { mp3: null, error: lastErr };
 }
 
 async function uploadWhatsAppAudioMp3(mp3Bytes: Uint8Array): Promise<{ mediaId: string | null; error?: string }> {
@@ -2331,7 +2347,7 @@ Deno.serve(async (req: Request) => {
       await replyText(from, confirmTxt, user.id, user.name);
       const audioRes = await replyAudioFromText(
         from,
-        `Hola ${user.name}, soy Michu. Ya quedaron activadas las respuestas por audio. Cuando me preguntes por un alimento, te voy a responder por texto y también con mi voz.`,
+        `Hola ${user.name}, soy Michu. Ya quedaron activadas las respuestas por audio.`,
         user.id,
         user.name,
       );
@@ -2620,7 +2636,7 @@ Deno.serve(async (req: Request) => {
         from,
         replyBody,
         [
-          { id: "food_consult_help", title: "🚦 Consultar alimento" },
+          { id: "food_consult_help", title: "🚦 Consultar comida" },
           { id: "day_summary", title: "📊 Mi día" },
           { id: "open_menu", title: "⚙️ Opciones" },
         ],
