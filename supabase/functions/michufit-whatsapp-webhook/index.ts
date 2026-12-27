@@ -4,8 +4,6 @@
 // peso, consultas del día, semáforo de alimentos, audio TTS y botones.
 // =====================================================================
 
-import { Mp3Encoder } from "https://esm.sh/@breezystack/lamejs@1.2.7";
-
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") || "https://awnebrgpbxfrcammoiqe.supabase.co";
 const SUPABASE_SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || Deno.env.get("SUPABASE_ANON_KEY") || "";
 const WA_TOKEN = (Deno.env.get("WHATSAPP_ACCESS_TOKEN") || "").trim();
@@ -13,6 +11,7 @@ const WA_PHONE_ID = (Deno.env.get("WHATSAPP_PHONE_NUMBER_ID") || "15759086589299
 const WA_VERIFY_TOKEN = (Deno.env.get("WHATSAPP_VERIFY_TOKEN") || "michufit_wsp_2026").trim();
 const META_APP_SECRET = (Deno.env.get("META_APP_SECRET") || "").trim();
 const ENV_GEMINI_KEY = (Deno.env.get("GEMINI_API_KEY") || "").trim();
+const ENV_GOOGLE_TTS_KEY = (Deno.env.get("GOOGLE_TTS_API_KEY") || "").trim();
 const GRAPH_API = "https://graph.facebook.com/v21.0";
 
 const CORS_HEADERS = {
@@ -191,139 +190,93 @@ function decodeBase64ToBytes(b64: string): Uint8Array {
   return out;
 }
 
-function downsamplePcm16(samples: Int16Array, fromRate: number, toRate: number): Int16Array {
-  if (fromRate <= toRate || toRate <= 0) return samples;
-  const ratio = fromRate / toRate;
-  const outLen = Math.floor(samples.length / ratio);
-  const out = new Int16Array(outLen);
-  for (let i = 0; i < outLen; i++) {
-    const pos = i * ratio;
-    const idx = Math.floor(pos);
-    const frac = pos - idx;
-    const s0 = samples[idx] || 0;
-    const s1 = samples[Math.min(idx + 1, samples.length - 1)] || s0;
-    out[i] = Math.round(s0 + (s1 - s0) * frac);
+function splitTextForTtsChunks(text: string, maxLen = 175): string[] {
+  const words = text.split(/\s+/).filter(Boolean);
+  const chunks: string[] = [];
+  let cur = "";
+  for (const w of words) {
+    if (!cur) {
+      cur = w;
+    } else if ((cur.length + 1 + w.length) <= maxLen) {
+      cur += " " + w;
+    } else {
+      chunks.push(cur);
+      cur = w;
+    }
   }
-  return out;
+  if (cur) chunks.push(cur);
+  return chunks.slice(0, 4);
 }
 
-async function encodePcm16ToMp3(pcmBytes: Uint8Array, sampleRate = 24000): Promise<{ mp3: Uint8Array | null; error?: string }> {
-  try {
-    if (!Mp3Encoder) return { mp3: null, error: "Mp3Encoder no disponible" };
+async function generateTtsAudioBytes(spokenText: string): Promise<{ bytes: Uint8Array | null; mime: string; filename: string; error?: string }> {
+  const clean = cleanTextForSpeech(spokenText).slice(0, 520);
+  if (!clean || clean.length < 3) return { bytes: null, mime: "audio/mpeg", filename: "michu_voz.mp3", error: "Texto vacío para TTS" };
 
-    const rawSamples = new Int16Array(pcmBytes.buffer, pcmBytes.byteOffset, Math.floor(pcmBytes.byteLength / 2));
-    // Reducir a 16kHz mono para minimizar CPU en Supabase Edge Functions y mantener voz nítida en WhatsApp
-    const targetRate = sampleRate > 16000 ? 16000 : sampleRate;
-    const samples = targetRate < sampleRate ? downsamplePcm16(rawSamples, sampleRate, targetRate) : rawSamples;
-    const encoder = new Mp3Encoder(1, targetRate, 32);
-    const blockSize = 1152;
-    const chunks: Uint8Array[] = [];
-
-    for (let i = 0; i < samples.length; i += blockSize) {
-      const slice = samples.subarray(i, Math.min(i + blockSize, samples.length));
-      const encoded = encoder.encodeBuffer(slice);
-      if (encoded && encoded.length > 0) {
-        chunks.push(new Uint8Array(encoded.buffer, encoded.byteOffset, encoded.byteLength));
+  // 1) Si existe GOOGLE_TTS_API_KEY en Supabase Secrets -> Google Cloud TTS Neural2 (OGG_OPUS nativo, 0ms CPU)
+  if (ENV_GOOGLE_TTS_KEY) {
+    try {
+      const res = await fetch(
+        `https://texttospeech.googleapis.com/v1/text:synthesize?key=${encodeURIComponent(ENV_GOOGLE_TTS_KEY)}`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            input: { text: clean },
+            voice: { languageCode: "es-US", name: "es-US-Neural2-A" },
+            audioConfig: { audioEncoding: "OGG_OPUS", speakingRate: 0.96 },
+          }),
+        },
+      );
+      if (res.ok) {
+        const json = await res.json();
+        if (json?.audioContent) {
+          return { bytes: decodeBase64ToBytes(json.audioContent), mime: "audio/ogg", filename: "michu_voz.ogg" };
+        }
       }
+    } catch (err) {
+      console.error("Google Cloud TTS error (falling back):", err);
     }
-    const flushed = encoder.flush();
-    if (flushed && flushed.length > 0) {
-      chunks.push(new Uint8Array(flushed.buffer, flushed.byteOffset, flushed.byteLength));
-    }
-
-    const totalLen = chunks.reduce((s, c) => s + c.length, 0);
-    if (totalLen === 0) return { mp3: null, error: "MP3 vacío (0 bytes)" };
-    const result = new Uint8Array(totalLen);
-    let offset = 0;
-    for (const c of chunks) {
-      result.set(c, offset);
-      offset += c.length;
-    }
-    return { mp3: result };
-  } catch (err: any) {
-    console.error("PCM->MP3 encode error:", err);
-    return { mp3: null, error: `MP3 encode: ${String(err?.message || err).slice(0, 140)}` };
   }
-}
 
-async function generateGeminiTtsMp3(spokenText: string): Promise<{ mp3: Uint8Array | null; error?: string }> {
-  // Limitar a 280 chars (~10-12s de audio) para evitar timeout de CPU al codificar MP3 en Edge Function
-  const clean = cleanTextForSpeech(spokenText).slice(0, 280);
-  if (!clean || clean.length < 4) return { mp3: null, error: "Texto vacío para TTS" };
-  const apiKey = await getGeminiApiKey();
-  if (!apiKey) return { mp3: null, error: "Falta GEMINI_API_KEY" };
-
-  const ttsModel = "gemini-2.5-flash-preview-tts";
-  const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), 14000);
+  // 2) Fallback directo MP3 (0ms CPU, $0, sin API key extra)
   try {
-    const res = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${ttsModel}:generateContent?key=${encodeURIComponent(apiKey)}`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        signal: ctrl.signal,
-        body: JSON.stringify({
-          contents: [
-            {
-              role: "user",
-              parts: [
-                {
-                  text: `Leé en voz alta en español rioplatense cálido y claro. Solo leé el texto:\n${clean}`,
-                },
-              ],
-            },
-          ],
-          generationConfig: {
-            responseModalities: ["AUDIO"],
-            speechConfig: {
-              voiceConfig: {
-                prebuiltVoiceConfig: { voiceName: "Aoede" },
-              },
-            },
-          },
-        }),
-      },
-    );
-    if (!res.ok) {
-      const errBody = await res.text().catch(() => "");
-      const errStr = `${ttsModel} HTTP ${res.status}: ${errBody.slice(0, 140)}`;
-      console.error("Gemini TTS HTTP error:", errStr);
-      return { mp3: null, error: errStr };
+    const chunks = splitTextForTtsChunks(clean, 175);
+    const buffers: Uint8Array[] = [];
+    for (const chunk of chunks) {
+      const url = `https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=es&q=${encodeURIComponent(chunk)}`;
+      const res = await fetch(url, {
+        headers: {
+          "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
+          "Referer": "https://translate.google.com/",
+        },
+      });
+      if (!res.ok) {
+        return { bytes: null, mime: "audio/mpeg", filename: "michu_voz.mp3", error: `TTS MP3 HTTP ${res.status}` };
+      }
+      const ab = await res.arrayBuffer();
+      if (ab.byteLength > 0) buffers.push(new Uint8Array(ab));
     }
-    const json = await res.json();
-    const parts = json?.candidates?.[0]?.content?.parts || [];
-    const audioPart = parts.find((p: any) => p?.inlineData?.data || p?.inline_data?.data);
-    const inline = audioPart?.inlineData || audioPart?.inline_data;
-    if (!inline?.data) {
-      const errStr = `${ttsModel} no devolvió inlineData de audio`;
-      console.error("Gemini TTS empty audio:", JSON.stringify(json).slice(0, 220));
-      return { mp3: null, error: errStr };
+    const total = buffers.reduce((s, b) => s + b.length, 0);
+    if (total === 0) return { bytes: null, mime: "audio/mpeg", filename: "michu_voz.mp3", error: "TTS MP3 vacío" };
+    const merged = new Uint8Array(total);
+    let offset = 0;
+    for (const b of buffers) {
+      merged.set(b, offset);
+      offset += b.length;
     }
-
-    const mime = String(inline.mimeType || inline.mime_type || "audio/L16;rate=24000");
-    const rateMatch = mime.match(/rate=(\d+)/i);
-    const sampleRate = rateMatch ? Number(rateMatch[1]) : 24000;
-    const rawBytes = decodeBase64ToBytes(inline.data);
-
-    if (mime.includes("mpeg") || mime.includes("mp3")) return { mp3: rawBytes };
-    return await encodePcm16ToMp3(rawBytes, sampleRate);
+    return { bytes: merged, mime: "audio/mpeg", filename: "michu_voz.mp3" };
   } catch (err: any) {
-    const errStr = `${ttsModel} exception: ${String(err?.message || err).slice(0, 140)}`;
-    console.error("Gemini TTS error:", errStr);
-    return { mp3: null, error: errStr };
-  } finally {
-    clearTimeout(timer);
+    return { bytes: null, mime: "audio/mpeg", filename: "michu_voz.mp3", error: `TTS MP3 exception: ${String(err?.message || err).slice(0, 140)}` };
   }
 }
 
-async function uploadWhatsAppAudioMp3(mp3Bytes: Uint8Array): Promise<{ mediaId: string | null; error?: string }> {
+async function uploadWhatsAppAudio(audioBytes: Uint8Array, mime = "audio/mpeg", filename = "michu_voz.mp3"): Promise<{ mediaId: string | null; error?: string }> {
   if (!WA_TOKEN) return { mediaId: null, error: "Falta WHATSAPP_ACCESS_TOKEN" };
   try {
     const form = new FormData();
     form.append("messaging_product", "whatsapp");
-    form.append("type", "audio/mpeg");
-    form.append("file", new Blob([mp3Bytes], { type: "audio/mpeg" }), "michu_voz.mp3");
+    form.append("type", mime);
+    form.append("file", new Blob([audioBytes], { type: mime }), filename);
     const res = await fetch(`${GRAPH_API}/${WA_PHONE_ID}/media`, {
       method: "POST",
       headers: { Authorization: `Bearer ${WA_TOKEN}` },
@@ -349,9 +302,9 @@ async function replyAudioFromText(
   userId: string | null = null,
   userName: string | null = null,
 ): Promise<{ ok: boolean; error?: string }> {
-  const gen = await generateGeminiTtsMp3(spokenText);
-  if (!gen.mp3) return { ok: false, error: gen.error || "TTS falló" };
-  const up = await uploadWhatsAppAudioMp3(gen.mp3);
+  const gen = await generateTtsAudioBytes(spokenText);
+  if (!gen.bytes) return { ok: false, error: gen.error || "TTS falló" };
+  const up = await uploadWhatsAppAudio(gen.bytes, gen.mime, gen.filename);
   if (!up.mediaId) return { ok: false, error: up.error || "Upload WA falló" };
   const res = await sendWhatsAppRaw(to, { type: "audio", audio: { id: up.mediaId } });
   if (res.ok) {
