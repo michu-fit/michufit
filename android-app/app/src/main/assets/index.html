@@ -6189,9 +6189,9 @@
           body: JSON.stringify(payload || {})
         }, timeoutMs);
         const data = await res.json().catch(() => null);
-        return { httpStatus: res.status, data };
+        return { ok: res.ok, status: res.status, httpStatus: res.status, data };
       } catch (_) {
-        return { httpStatus: 0, data: null };
+        return { ok: false, status: 0, httpStatus: 0, data: null };
       }
     }
 
