@@ -191,9 +191,9 @@ function decodeBase64ToBytes(b64: string): Uint8Array {
   return out;
 }
 
-async function encodePcm16ToMp3(pcmBytes: Uint8Array, sampleRate = 24000): Promise<Uint8Array | null> {
+async function encodePcm16ToMp3(pcmBytes: Uint8Array, sampleRate = 24000): Promise<{ mp3: Uint8Array | null; error?: string }> {
   try {
-    if (!Mp3Encoder) return null;
+    if (!Mp3Encoder) return { mp3: null, error: "Mp3Encoder no disponible" };
 
     const samples = new Int16Array(pcmBytes.buffer, pcmBytes.byteOffset, Math.floor(pcmBytes.byteLength / 2));
     const encoder = new Mp3Encoder(1, sampleRate, 64);
@@ -213,83 +213,96 @@ async function encodePcm16ToMp3(pcmBytes: Uint8Array, sampleRate = 24000): Promi
     }
 
     const totalLen = chunks.reduce((s, c) => s + c.length, 0);
-    if (totalLen === 0) return null;
+    if (totalLen === 0) return { mp3: null, error: "MP3 vacío (0 bytes)" };
     const result = new Uint8Array(totalLen);
     let offset = 0;
     for (const c of chunks) {
       result.set(c, offset);
       offset += c.length;
     }
-    return result;
-  } catch (err) {
+    return { mp3: result };
+  } catch (err: any) {
     console.error("PCM->MP3 encode error:", err);
-    return null;
+    return { mp3: null, error: `MP3 encode: ${String(err?.message || err).slice(0, 140)}` };
   }
 }
 
-async function generateGeminiTtsMp3(spokenText: string): Promise<Uint8Array | null> {
+async function generateGeminiTtsMp3(spokenText: string): Promise<{ mp3: Uint8Array | null; error?: string }> {
   const clean = cleanTextForSpeech(spokenText);
-  if (!clean || clean.length < 4) return null;
+  if (!clean || clean.length < 4) return { mp3: null, error: "Texto vacío para TTS" };
   const apiKey = await getGeminiApiKey();
-  if (!apiKey) return null;
+  if (!apiKey) return { mp3: null, error: "Falta GEMINI_API_KEY" };
 
-  const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), 16000);
-  try {
-    const res = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent?key=${encodeURIComponent(apiKey)}`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        signal: ctrl.signal,
-        body: JSON.stringify({
-          contents: [
-            {
-              role: "user",
-              parts: [
-                {
-                  text: `Leé en voz alta en español rioplatense cálido, claro y pausado (como una nutricionista amable hablando con un familiar). No agregues comentarios extra, solo leé el mensaje:\n\n${clean}`,
+  const ttsModels = ["gemini-2.5-flash-preview-tts", "gemini-2.5-pro-preview-tts"];
+  let lastErr = "Sin respuesta de Gemini TTS";
+
+  for (const ttsModel of ttsModels) {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 18000);
+    try {
+      const res = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${ttsModel}:generateContent?key=${encodeURIComponent(apiKey)}`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          signal: ctrl.signal,
+          body: JSON.stringify({
+            contents: [
+              {
+                role: "user",
+                parts: [
+                  {
+                    text: `Leé en voz alta en español rioplatense cálido, claro y pausado. No agregues comentarios extra, solo leé el mensaje:\n\n${clean}`,
+                  },
+                ],
+              },
+            ],
+            generationConfig: {
+              responseModalities: ["AUDIO"],
+              speechConfig: {
+                voiceConfig: {
+                  prebuiltVoiceConfig: { voiceName: "Aoede" },
                 },
-              ],
-            },
-          ],
-          generationConfig: {
-            responseModalities: ["AUDIO"],
-            speechConfig: {
-              voiceConfig: {
-                prebuiltVoiceConfig: { voiceName: "Aoede" },
               },
             },
-          },
-        }),
-      },
-    );
-    if (!res.ok) {
-      console.error("Gemini TTS HTTP error:", res.status);
-      return null;
+          }),
+        },
+      );
+      if (!res.ok) {
+        const errBody = await res.text().catch(() => "");
+        lastErr = `${ttsModel} HTTP ${res.status}: ${errBody.slice(0, 140)}`;
+        console.error("Gemini TTS HTTP error:", lastErr);
+        continue;
+      }
+      const json = await res.json();
+      const parts = json?.candidates?.[0]?.content?.parts || [];
+      const audioPart = parts.find((p: any) => p?.inlineData?.data || p?.inline_data?.data);
+      const inline = audioPart?.inlineData || audioPart?.inline_data;
+      if (!inline?.data) {
+        lastErr = `${ttsModel} no devolvió inlineData de audio`;
+        console.error("Gemini TTS empty audio:", JSON.stringify(json).slice(0, 220));
+        continue;
+      }
+
+      const mime = String(inline.mimeType || inline.mime_type || "audio/L16;rate=24000");
+      const rateMatch = mime.match(/rate=(\d+)/i);
+      const sampleRate = rateMatch ? Number(rateMatch[1]) : 24000;
+      const rawBytes = decodeBase64ToBytes(inline.data);
+
+      if (mime.includes("mpeg") || mime.includes("mp3")) return { mp3: rawBytes };
+      return await encodePcm16ToMp3(rawBytes, sampleRate);
+    } catch (err: any) {
+      lastErr = `${ttsModel} exception: ${String(err?.message || err).slice(0, 140)}`;
+      console.error("Gemini TTS error:", lastErr);
+    } finally {
+      clearTimeout(timer);
     }
-    const json = await res.json();
-    const parts = json?.candidates?.[0]?.content?.parts || [];
-    const audioPart = parts.find((p: any) => p?.inlineData?.data);
-    if (!audioPart?.inlineData?.data) return null;
-
-    const mime = String(audioPart.inlineData.mimeType || "audio/L16;rate=24000");
-    const rateMatch = mime.match(/rate=(\d+)/i);
-    const sampleRate = rateMatch ? Number(rateMatch[1]) : 24000;
-    const rawBytes = decodeBase64ToBytes(audioPart.inlineData.data);
-
-    if (mime.includes("mpeg") || mime.includes("mp3")) return rawBytes;
-    return await encodePcm16ToMp3(rawBytes, sampleRate);
-  } catch (err) {
-    console.error("Gemini TTS error:", err);
-    return null;
-  } finally {
-    clearTimeout(timer);
   }
+  return { mp3: null, error: lastErr };
 }
 
-async function uploadWhatsAppAudioMp3(mp3Bytes: Uint8Array): Promise<string | null> {
-  if (!WA_TOKEN) return null;
+async function uploadWhatsAppAudioMp3(mp3Bytes: Uint8Array): Promise<{ mediaId: string | null; error?: string }> {
+  if (!WA_TOKEN) return { mediaId: null, error: "Falta WHATSAPP_ACCESS_TOKEN" };
   try {
     const form = new FormData();
     form.append("messaging_product", "whatsapp");
@@ -302,13 +315,15 @@ async function uploadWhatsAppAudioMp3(mp3Bytes: Uint8Array): Promise<string | nu
     });
     const json = await res.json().catch(() => ({}));
     if (!res.ok || !json?.id) {
-      console.error("WA media upload error:", JSON.stringify(json));
-      return null;
+      const errStr = `WA media HTTP ${res.status}: ${JSON.stringify(json).slice(0, 160)}`;
+      console.error("WA media upload error:", errStr);
+      return { mediaId: null, error: errStr };
     }
-    return String(json.id);
-  } catch (err) {
-    console.error("WA media upload exception:", err);
-    return null;
+    return { mediaId: String(json.id) };
+  } catch (err: any) {
+    const errStr = `WA media exception: ${String(err?.message || err).slice(0, 140)}`;
+    console.error("WA media upload exception:", errStr);
+    return { mediaId: null, error: errStr };
   }
 }
 
@@ -317,16 +332,17 @@ async function replyAudioFromText(
   spokenText: string,
   userId: string | null = null,
   userName: string | null = null,
-): Promise<boolean> {
-  const mp3 = await generateGeminiTtsMp3(spokenText);
-  if (!mp3) return false;
-  const mediaId = await uploadWhatsAppAudioMp3(mp3);
-  if (!mediaId) return false;
-  const res = await sendWhatsAppRaw(to, { type: "audio", audio: { id: mediaId } });
+): Promise<{ ok: boolean; error?: string }> {
+  const gen = await generateGeminiTtsMp3(spokenText);
+  if (!gen.mp3) return { ok: false, error: gen.error || "TTS falló" };
+  const up = await uploadWhatsAppAudioMp3(gen.mp3);
+  if (!up.mediaId) return { ok: false, error: up.error || "Upload WA falló" };
+  const res = await sendWhatsAppRaw(to, { type: "audio", audio: { id: up.mediaId } });
   if (res.ok) {
     await logMessage(to, "out", "audio", `[Audio TTS] ${cleanTextForSpeech(spokenText).slice(0, 220)}`, userId, userName);
+    return { ok: true };
   }
-  return Boolean(res.ok);
+  return { ok: false, error: `WA send audio HTTP ${res.status}: ${JSON.stringify(res.json || {}).slice(0, 140)}` };
 }
 
 // ---------------- Guías de Condiciones de Salud y Semáforo ----------------
@@ -2305,15 +2321,23 @@ Deno.serve(async (req: Request) => {
       await handleInteractiveAction(from, user, "list_custom_foods");
       return new Response(JSON.stringify({ ok: true }), { status: 200, headers: CORS_HEADERS });
     }
-    if (/^(activar audio|responder con audio|modo audio|audio si|audio sí|quiero audio)$/.test(lower)) {
+    if (/^(activar audio|responder con audio|modo audio|audio si|audio sí|quiero audio|test audio|probar audio)$/.test(lower)) {
       const docV = user.user_doc || {};
       const tdV = docV.trackerData || (docV.trackerData = { days: {}, profile: {}, weightLog: [] });
       tdV.profile = tdV.profile || {};
       tdV.profile.whatsappVoiceMode = "always";
       await saveUserDoc(user.id, docV);
-      const confirmTxt = `🔊 ¡Listo, *${user.name}*! Activé las *respuestas con audio* en WhatsApp. A partir de ahora, además del texto te voy a mandar una nota de voz clara y amigable. (Para volver a solo texto escribime _"desactivar audio"_).`;
+      const confirmTxt = `🔊 ¡Listo, *${user.name}*! Activé las *respuestas con audio* en WhatsApp. Probando nota de voz ahora mismo...`;
       await replyText(from, confirmTxt, user.id, user.name);
-      await replyAudioFromText(from, `Listo ${user.name}, activé las respuestas con audio. A partir de ahora cuando me preguntes por un alimento, te voy a responder por texto y también con mi voz.`, user.id, user.name);
+      const audioRes = await replyAudioFromText(
+        from,
+        `Hola ${user.name}, soy Michu. Ya quedaron activadas las respuestas por audio. Cuando me preguntes por un alimento, te voy a responder por texto y también con mi voz.`,
+        user.id,
+        user.name,
+      );
+      if (!audioRes.ok) {
+        await replyText(from, `⚠️ Diagnóstico audio TTS: ${audioRes.error || "Error desconocido"}`, user.id, user.name);
+      }
       return new Response(JSON.stringify({ ok: true }), { status: 200, headers: CORS_HEADERS });
     }
     if (/^(desactivar audio|solo texto|sin audio|audio no|quitar audio)$/.test(lower)) {
