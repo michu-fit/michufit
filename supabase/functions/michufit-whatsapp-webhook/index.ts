@@ -1,8 +1,10 @@
 // =====================================================================
 // Michu Fit — WhatsApp Cloud API Webhook (Supabase Edge Function)
 // Soporta: vinculación 1-toque, texto, fotos de platos, audios, agua,
-// peso, consultas del día, botones interactivos y lista desplegable.
+// peso, consultas del día, semáforo de alimentos, audio TTS y botones.
 // =====================================================================
+
+import { Mp3Encoder } from "https://esm.sh/@breezystack/lamejs@1.2.7";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") || "https://awnebrgpbxfrcammoiqe.supabase.co";
 const SUPABASE_SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || Deno.env.get("SUPABASE_ANON_KEY") || "";
@@ -191,8 +193,6 @@ function decodeBase64ToBytes(b64: string): Uint8Array {
 
 async function encodePcm16ToMp3(pcmBytes: Uint8Array, sampleRate = 24000): Promise<Uint8Array | null> {
   try {
-    const lameMod: any = await import("https://esm.sh/@breezystack/lamejs@1.2.7");
-    const Mp3Encoder = lameMod.Mp3Encoder || lameMod.default?.Mp3Encoder;
     if (!Mp3Encoder) return null;
 
     const samples = new Int16Array(pcmBytes.buffer, pcmBytes.byteOffset, Math.floor(pcmBytes.byteLength / 2));
@@ -364,11 +364,16 @@ function formatFoodConsultCard(fc: any, healthConditions: string[] = []): string
     .map((c) => HEALTH_CONDITION_LABELS[c])
     .filter(Boolean);
   const condLine = condLabels.length ? `\n_Para tu cuidado: ${condLabels.join(" • ")}_` : "";
+  const est = fc.estimatedMeal;
+  const macroLine = est && Number(est.kcal) > 0
+    ? `\n🔥 *~${Math.round(Number(est.kcal))} kcal* (${Math.round((Number(est.p) || 0) * 10) / 10}g P • ${Math.round((Number(est.c) || 0) * 10) / 10}g C • ${Math.round((Number(est.f) || 0) * 10) / 10}g G${est.name ? ` — ${String(est.name).slice(0, 45)}` : ""})`
+    : "";
+  const directLine = fc.directAnswer ? `\n\n📌 ${String(fc.directAnswer).trim()}` : "";
   const whyLine = fc.why ? `\n\n${String(fc.why).trim()}` : "";
   const howLine = fc.howToEat ? `\n\n🍽️ *Cómo conviene:* ${String(fc.howToEat).trim()}` : "";
   const alts = Array.isArray(fc.alternatives) ? fc.alternatives.filter(Boolean).slice(0, 3) : [];
   const altsLine = alts.length ? `\n\n🔄 *Buenas alternativas:*\n${alts.map((a: string) => `• ${a}`).join("\n")}` : "";
-  return `${icon} *${verdict}* — *${foodName}*${condLine}${whyLine}${howLine}${altsLine}\n\n🩺 _Guía nutricional orientativa; consultá siempre con tu médico/nutricionista._`;
+  return `${icon} *${verdict}* — *${foodName}*${condLine}${macroLine}${directLine}${whyLine}${howLine}${altsLine}\n\n🩺 _Guía nutricional orientativa; consultá siempre con tu médico/nutricionista._`;
 }
 
 async function replyButtons(
@@ -1061,11 +1066,12 @@ Analizá el mensaje (texto, foto de comida/tabla nutricional o audio) y devolvé
     "foodName": "Nombre claro del alimento o producto consultado (ej: Banana madura, Polenta con queso, Galletitas de agua)",
     "trafficLight": "green" | "yellow" | "red",
     "verdictLabel": "SÍ, RECOMENDADO" | "CON MODERACIÓN" | "MEJOR EVITAR",
+    "directAnswer": "Si el usuario además hizo una pregunta puntual (ej: calorías, gramos de azúcar o proteína), respondela acá en 1 oración exacta",
     "why": "Explicación clara y directa de 2 a 3 oraciones sobre cómo impacta ese alimento en sus condiciones de salud (ej: triglicéridos, glucosa, colesterol, presión) o en su objetivo",
     "howToEat": "Porción cotidiana sugerida y cómo combinarlo para cuidarse mejor (ej: media banana poco madura con un puñadito de nueces)",
     "alternatives": ["Alternativa 1 recomendada en Argentina", "Alternativa 2 recomendada", "Alternativa 3 recomendada"],
     "spokenSummary": "Resumen hablado natural, cálido y pausado en español rioplatense sin emojis ni símbolos ni asteriscos (máx 360 chars) para leer en nota de voz",
-    "estimatedMeal": { "name": "Porción estándar del alimento", "kcal": 0, "p": 0, "c": 0, "f": 0, "emoji": "🍽️" }
+    "estimatedMeal": { "name": "Porción estándar (ej: 1 banana mediana ~115g)", "kcal": 0, "p": 0, "c": 0, "f": 0, "emoji": "🍽️" }
   },
   "meal": {
     "name": "Descripción clara y concisa en español argentino (ej: 200g pechuga de pollo + ensalada)",
@@ -1121,8 +1127,11 @@ Analizá el mensaje (texto, foto de comida/tabla nutricional o audio) y devolvé
   "spokenSummary": "Opcional: versión hablada limpia y cálida (sin emojis ni asteriscos, máx 340 chars) para leer en voz alta cuando sea chat, query_day o receta"
 }
 Reglas ESTRICTAS:
+- PREGUNTAS PUNTUALES DE CALORÍAS / MACROS (ej: "¿cuántas calorías tiene una banana?", "¿cuánta proteína tiene un huevo?", "¿cuántos carbos tiene el arroz?"):
+  * Respondé SIEMPRE lo que preguntó el usuario de forma directa y exacta PRIMERO usando intent="chat" (en "reply" poné el dato exacto por porción habitual y/o cada 100g, ej: "🍌 Una banana mediana (~115g sin cáscara) tiene aprox. *105 kcal* (1.3g P • 27g C • 0.4g G • 3g fibra)."). Si tiene condiciones de salud activas, podés sumar al final 1 línea breve de cuidado sin desviar la respuesta. Completá también "spokenSummary" con esa respuesta clara.
 - SEMÁFORO / CONSULTA DE ALIMENTOS ("¿Puedo comer X?"):
-  * Si el usuario PREGUNTA por texto, audio o foto si puede comer/tomar un alimento o producto, si le sube los triglicéridos/colesterol/azúcar/presión, si es bueno o malo, si conviene con moderación, o manda foto de un producto/etiqueta en el súper preguntando "¿esto lo puedo llevar/comer?" -> intent="food_consult" (NUNCA lo anotes como log_food porque solo está preguntando).
+  * Usá intent="food_consult" SOLO cuando el usuario pregunta si PUEDE o CONVIENE comer/tomar un alimento o producto, si le sube los triglicéridos/colesterol/azúcar/presión, si es bueno o malo para su condición, o manda foto de un producto/etiqueta en el súper preguntando "¿esto lo puedo llevar/comer?" (NUNCA lo anotes como log_food porque solo está preguntando).
+  * Completá SIEMPRE "foodConsult.estimatedMeal" con las calorías y macros realistas de la porción estándar para que también vea el dato nutricional.
   * Evaluá con criterio nutricional estricto según sus CUIDADOS DE SALUD ACTIVOS (en especial triglicéridos altos, colesterol, diabetes, hipertensión, celiaquía, lactosa).
   * Elegí trafficLight="green" (ayuda a mejorar su condición), "yellow" (solo con moderación/porción medida y buena combinación), o "red" (conviene evitar porque empeora su condición).
   * Completá siempre "foodConsult.spokenSummary" en tono cálido, claro y natural (sin emojis ni asteriscos) listo para ser escuchado en una nota de voz.
@@ -2359,6 +2368,7 @@ Deno.serve(async (req: Request) => {
           ? String(fc.trafficLight).toLowerCase()
           : "yellow",
         verdictLabel: String(fc.verdictLabel || "").slice(0, 32),
+        directAnswer: String(fc.directAnswer || "").slice(0, 220),
         why: String(fc.why || "").slice(0, 420),
         howToEat: String(fc.howToEat || "").slice(0, 260),
         alternatives: Array.isArray(fc.alternatives) ? fc.alternatives.map((a: any) => String(a).slice(0, 90)).slice(0, 3) : [],
