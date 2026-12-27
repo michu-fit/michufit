@@ -3885,6 +3885,52 @@
                 <option value="off">🔕 Desactivadas (No mostrar a Michu)</option>
               </select>
             </div>
+            <div class="field" style="grid-column: 1 / -1; background: var(--bg); border: 1px solid var(--border); border-radius: 14px; padding: 14px;">
+              <label style="font-size:0.86rem;font-weight:800;color:var(--text);margin-bottom:6px;display:block;">
+                🩺 Cuidados de Salud &amp; Semáforo de Alimentos en WhatsApp
+              </label>
+              <small style="color:var(--text-muted);font-size:0.75rem;display:block;margin-bottom:10px;line-height:1.4;">
+                Marcá tus condiciones para que Michu adapte el <strong>Semáforo de Alimentos (🟢/🟡/🔴)</strong> cuando preguntes por WhatsApp, las recetas y tus topes de azúcares/sodio/fibra.
+              </small>
+              <div id="profHealthCondsWrap" style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px;">
+                <label class="chip" style="cursor:pointer;display:inline-flex;align-items:center;gap:6px;padding:7px 11px;">
+                  <input type="checkbox" class="prof-health-cond-cb" value="triglycerides" /> 🫀 Triglicéridos altos
+                </label>
+                <label class="chip" style="cursor:pointer;display:inline-flex;align-items:center;gap:6px;padding:7px 11px;">
+                  <input type="checkbox" class="prof-health-cond-cb" value="cholesterol" /> ❤️ Colesterol LDL alto
+                </label>
+                <label class="chip" style="cursor:pointer;display:inline-flex;align-items:center;gap:6px;padding:7px 11px;">
+                  <input type="checkbox" class="prof-health-cond-cb" value="diabetes" /> 🩺 Diabetes / Glucosa / RI
+                </label>
+                <label class="chip" style="cursor:pointer;display:inline-flex;align-items:center;gap:6px;padding:7px 11px;">
+                  <input type="checkbox" class="prof-health-cond-cb" value="hypertension" /> 💓 Hipertensión / Bajo sodio
+                </label>
+                <label class="chip" style="cursor:pointer;display:inline-flex;align-items:center;gap:6px;padding:7px 11px;">
+                  <input type="checkbox" class="prof-health-cond-cb" value="celiac" /> 🌾 Sin TACC / Celíaco
+                </label>
+                <label class="chip" style="cursor:pointer;display:inline-flex;align-items:center;gap:6px;padding:7px 11px;">
+                  <input type="checkbox" class="prof-health-cond-cb" value="lactose" /> 🥛 Sin lactosa
+                </label>
+              </div>
+              <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;">
+                <div class="field" style="margin:0;">
+                  <label for="profHealthNotes">Notas de salud opcionales (para WhatsApp e IA)</label>
+                  <input type="text" id="profHealthNotes" maxlength="180" placeholder="Ej: Triglicéridos altos, evitar harinas blancas y azúcar" />
+                </div>
+                <div class="field" style="margin:0;">
+                  <label for="profWspVoiceMode">🎙️ Respuestas en Audio por WhatsApp</label>
+                  <select id="profWspVoiceMode">
+                    <option value="off">💬 Solo texto (por defecto)</option>
+                    <option value="on_audio">🎙️ Responder con audio cuando mando audio</option>
+                    <option value="always">🔊 Siempre responder con texto + audio (ideal adultos mayores)</option>
+                  </select>
+                </div>
+              </div>
+              <label style="display:inline-flex;align-items:center;gap:8px;margin-top:10px;font-size:0.8rem;color:var(--text);cursor:pointer;">
+                <input type="checkbox" id="profSimpleHealthMode" />
+                <span>👵 <strong>Modo claro y amigable (adultos mayores / foco salud):</strong> explicaciones sencillas y afectuosas, sin jerga fitness.</span>
+              </label>
+            </div>
             <div style="grid-column: 1 / -1; margin-top: 6px;">
               <button type="submit" class="btn btn-primary" style="width:100%;padding:12px;">
                 💾 Guardar y Actualizar Plan Nutricional
@@ -12880,6 +12926,17 @@
       const profPopEl = document.getElementById("profMichuPopup");
       if (profPopEl) profPopEl.value = popupEnabled ? "on" : "off";
 
+      const curHealthConds = Array.isArray(p.healthConditions) ? p.healthConditions : [];
+      document.querySelectorAll(".prof-health-cond-cb").forEach(cb => {
+        cb.checked = curHealthConds.includes(cb.value);
+      });
+      const profHealthNotesEl = document.getElementById("profHealthNotes");
+      if (profHealthNotesEl) profHealthNotesEl.value = p.healthNotes || "";
+      const profWspVoiceEl = document.getElementById("profWspVoiceMode");
+      if (profWspVoiceEl) profWspVoiceEl.value = p.whatsappVoiceMode || "off";
+      const profSimpleEl = document.getElementById("profSimpleHealthMode");
+      if (profSimpleEl) profSimpleEl.checked = Boolean(p.simpleHealthMode);
+
       const isCustomMode = p.deficitType === "custom" || p.deficitType === "custom_surplus";
       document.getElementById("customDeficitFieldWrap").style.display = isCustomMode ? "flex" : "none";
       const custLbl = document.getElementById("profCustomDeficitLabel");
@@ -16267,6 +16324,16 @@
       appData.profile.michuPopupEnabled = chosenPopup;
       appData.profile.michuPopupUpdatedAt = Date.now();
       applyMichuPopupSetting(chosenPopup, { persist: false });
+
+      const selectedConds = Array.from(document.querySelectorAll(".prof-health-cond-cb:checked")).map(cb => cb.value);
+      appData.profile.healthConditions = selectedConds;
+      appData.profile.healthNotes = (document.getElementById("profHealthNotes")?.value || "").trim().slice(0, 180);
+      appData.profile.whatsappVoiceMode = document.getElementById("profWspVoiceMode")?.value || "off";
+      appData.profile.simpleHealthMode = Boolean(document.getElementById("profSimpleHealthMode")?.checked);
+      const syncedAllergies = [];
+      if (selectedConds.includes("celiac")) syncedAllergies.push("Gluten / TACC");
+      if (selectedConds.includes("lactose")) syncedAllergies.push("Lácteos / Lactosa");
+      appData.profile.allergies = syncedAllergies;
 
       saveToServer();
       renderAll();
@@ -20683,9 +20750,10 @@ Respondé en español rioplatense ("vos"), en 2 a 3 oraciones cortas y contunden
           setHeaderBubble(`¿Tenés alguna condición nutricional o intolerancia que deba cuidar en tus menús?`);
           const curConds = Array.isArray(bpState.healthConditions) ? bpState.healthConditions : [];
           const hOpts = [
+            { val: "triglycerides", icon: "🫀", label: "Triglicéridos altos" },
+            { val: "cholesterol", icon: "❤️", label: "Colesterol LDL alto" },
             { val: "diabetes", icon: "🩺", label: "Control de glucosa / Diabetes / RI" },
-            { val: "hypertension", icon: "❤️", label: "Bajo sodio / Presión arterial" },
-            { val: "cholesterol", icon: "🫀", label: "Cuidar colesterol / Triglicéridos" },
+            { val: "hypertension", icon: "💓", label: "Bajo sodio / Presión arterial" },
             { val: "celiac", icon: "🌾", label: "Sin TACC / Celíaco" },
             { val: "lactose", icon: "🥛", label: "Sin lactosa" },
             { val: "none", icon: "✅", label: "Ninguna en especial" }
@@ -21931,7 +21999,7 @@ Respondé en español rioplatense ("vos"), en 2 a 3 oraciones cortas y contunden
                 <div style="display:flex;flex-wrap:wrap;gap:5px;justify-content:center;">
                   ${(() => {
                     const dNames = { balanced: "🍽️ Omnívoro", high_protein: "🥩 Alta Proteína", low_carb: "🥑 Low-Carb", vegetarian: "🥗 Vegetariano", vegan: "🌱 Vegano" };
-                    const hNames = { diabetes: "🩺 Control glucémico", hypertension: "❤️ Bajo sodio", cholesterol: "🫀 Colesterol", celiac: "🌾 Sin TACC", lactose: "🥛 Sin lactosa" };
+                    const hNames = { triglycerides: "🫀 Triglicéridos", diabetes: "🩺 Control glucémico", hypertension: "💓 Bajo sodio", cholesterol: "❤️ Colesterol", celiac: "🌾 Sin TACC", lactose: "🥛 Sin lactosa" };
                     const tags = [dNames[bpState.dietType] || "🥩 Alta Proteína", `🍽️ ${bpState.mealsPerDay || 3} comidas/día`];
                     if (bpState.fastingEnabled) tags.push(`⏱️ Ayuno ${bpState.fastingProtocol || "16:8"}`);
                     (bpState.healthConditions || []).forEach(hc => { if (hNames[hc]) tags.push(hNames[hc]); });
@@ -30571,7 +30639,9 @@ Respondé en español rioplatense ("vos"), en 2 a 3 oraciones cortas y contunden
         const totalVitD = Math.round(sum.vitDFood + sunUi);
 
         const prioritySet = new Set();
+        const isStrictSugar = conds.includes("diabetes") || conds.includes("triglycerides");
         if (conds.includes("diabetes")) { prioritySet.add("fiber"); prioritySet.add("sugar"); prioritySet.add("magnesium"); }
+        if (conds.includes("triglycerides")) { prioritySet.add("sugar"); prioritySet.add("fiber"); }
         if (conds.includes("hypertension")) { prioritySet.add("sodium"); prioritySet.add("potassium"); }
         if (conds.includes("cholesterol")) { prioritySet.add("fiber"); }
         if (conds.includes("lactose") || diet === "vegan") { prioritySet.add("calcium"); prioritySet.add("iron"); prioritySet.add("vitC"); }
@@ -30579,8 +30649,8 @@ Respondé en español rioplatense ("vos"), en 2 a 3 oraciones cortas y contunden
 
         const items = [
           {
-            key: "fiber", icon: "🌿", name: "Fibra", sub: "saciedad y glucosa",
-            val: Math.round(sum.fiber * 10) / 10, target: conds.includes("diabetes") ? 32 : (isFemale ? 25 : 30), unit: "g",
+            key: "fiber", icon: "🌿", name: "Fibra", sub: conds.includes("triglycerides") ? "baja triglicéridos" : "saciedad y glucosa",
+            val: Math.round(sum.fiber * 10) / 10, target: isStrictSugar ? 32 : (isFemale ? 25 : 30), unit: "g",
             isLimit: false, grad: "linear-gradient(90deg, #0e9f77, #22c55e)"
           },
           {
@@ -30589,8 +30659,8 @@ Respondé en español rioplatense ("vos"), en 2 a 3 oraciones cortas y contunden
             isLimit: true, grad: "linear-gradient(90deg, #38bdf8, #0ea5e9)"
           },
           {
-            key: "sugar", icon: "🍬", name: "Azúcares", sub: conds.includes("diabetes") ? "tope glucémico" : "picos de insulina",
-            val: Math.round(sum.sugar * 10) / 10, target: conds.includes("diabetes") ? 20 : (isFemale ? 25 : 30), unit: "g",
+            key: "sugar", icon: "🍬", name: "Azúcares", sub: conds.includes("triglycerides") ? "tope triglicéridos" : (conds.includes("diabetes") ? "tope glucémico" : "picos de insulina"),
+            val: Math.round(sum.sugar * 10) / 10, target: isStrictSugar ? 20 : (isFemale ? 25 : 30), unit: "g",
             isLimit: true, grad: "linear-gradient(90deg, #a855f7, #ec4899)"
           },
           {
@@ -30765,10 +30835,11 @@ Respondé en español rioplatense ("vos"), en 2 a 3 oraciones cortas y contunden
         const vitDNow = Math.round(sum.vitDFood + sunUi);
         const vitDProj = Math.round(proj.vitDFood + sunUi);
 
+        const isStrictSugar2 = conds.includes("diabetes") || conds.includes("triglycerides");
         const targets = {
-          fiber: conds.includes("diabetes") ? 32 : (isFemale ? 25 : 30),
+          fiber: isStrictSugar2 ? 32 : (isFemale ? 25 : 30),
           sodium: conds.includes("hypertension") ? 1500 : 2300,
-          sugar: conds.includes("diabetes") ? 20 : (isFemale ? 25 : 30),
+          sugar: isStrictSugar2 ? 20 : (isFemale ? 25 : 30),
           magnesium: isFemale ? 320 : 400,
           potassium: isFemale ? 2600 : 3400,
           calcium: 1000,
@@ -30779,6 +30850,7 @@ Respondé en español rioplatense ("vos"), en 2 a 3 oraciones cortas y contunden
 
         const prioritySet = new Set();
         if (conds.includes("diabetes")) { prioritySet.add("fiber"); prioritySet.add("sugar"); prioritySet.add("magnesium"); }
+        if (conds.includes("triglycerides")) { prioritySet.add("sugar"); prioritySet.add("fiber"); }
         if (conds.includes("hypertension")) { prioritySet.add("sodium"); prioritySet.add("potassium"); }
         if (conds.includes("cholesterol")) { prioritySet.add("fiber"); }
         if (conds.includes("lactose") || diet === "vegan") { prioritySet.add("calcium"); prioritySet.add("iron"); prioritySet.add("vitC"); }

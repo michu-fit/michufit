@@ -162,6 +162,215 @@ async function replyText(to: string, text: string, userId: string | null = null,
   return res;
 }
 
+// ---------------- Audio TTS con Gemini + MP3 para WhatsApp ----------------
+function cleanTextForSpeech(raw: string): string {
+  return String(raw || "")
+    .replace(/🟢/g, "Semáforo verde: ")
+    .replace(/🟡/g, "Semáforo amarillo: ")
+    .replace(/🔴/g, "Semáforo rojo: ")
+    .replace(/[*_~`#>•]/g, " ")
+    .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 620);
+}
+
+function shouldSendVoiceReply(profile: any, incomingMsgType: string): boolean {
+  const mode = String(profile?.whatsappVoiceMode || "off").toLowerCase();
+  if (mode === "always") return true;
+  if (mode === "on_audio" && incomingMsgType === "audio") return true;
+  return false;
+}
+
+function decodeBase64ToBytes(b64: string): Uint8Array {
+  const bin = atob(b64);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+async function encodePcm16ToMp3(pcmBytes: Uint8Array, sampleRate = 24000): Promise<Uint8Array | null> {
+  try {
+    const lameMod: any = await import("https://esm.sh/@breezystack/lamejs@1.2.7");
+    const Mp3Encoder = lameMod.Mp3Encoder || lameMod.default?.Mp3Encoder;
+    if (!Mp3Encoder) return null;
+
+    const samples = new Int16Array(pcmBytes.buffer, pcmBytes.byteOffset, Math.floor(pcmBytes.byteLength / 2));
+    const encoder = new Mp3Encoder(1, sampleRate, 64);
+    const blockSize = 1152;
+    const chunks: Uint8Array[] = [];
+
+    for (let i = 0; i < samples.length; i += blockSize) {
+      const slice = samples.subarray(i, Math.min(i + blockSize, samples.length));
+      const encoded = encoder.encodeBuffer(slice);
+      if (encoded && encoded.length > 0) {
+        chunks.push(new Uint8Array(encoded.buffer, encoded.byteOffset, encoded.byteLength));
+      }
+    }
+    const flushed = encoder.flush();
+    if (flushed && flushed.length > 0) {
+      chunks.push(new Uint8Array(flushed.buffer, flushed.byteOffset, flushed.byteLength));
+    }
+
+    const totalLen = chunks.reduce((s, c) => s + c.length, 0);
+    if (totalLen === 0) return null;
+    const result = new Uint8Array(totalLen);
+    let offset = 0;
+    for (const c of chunks) {
+      result.set(c, offset);
+      offset += c.length;
+    }
+    return result;
+  } catch (err) {
+    console.error("PCM->MP3 encode error:", err);
+    return null;
+  }
+}
+
+async function generateGeminiTtsMp3(spokenText: string): Promise<Uint8Array | null> {
+  const clean = cleanTextForSpeech(spokenText);
+  if (!clean || clean.length < 4) return null;
+  const apiKey = await getGeminiApiKey();
+  if (!apiKey) return null;
+
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 16000);
+  try {
+    const res = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent?key=${encodeURIComponent(apiKey)}`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        signal: ctrl.signal,
+        body: JSON.stringify({
+          contents: [
+            {
+              role: "user",
+              parts: [
+                {
+                  text: `Leé en voz alta en español rioplatense cálido, claro y pausado (como una nutricionista amable hablando con un familiar). No agregues comentarios extra, solo leé el mensaje:\n\n${clean}`,
+                },
+              ],
+            },
+          ],
+          generationConfig: {
+            responseModalities: ["AUDIO"],
+            speechConfig: {
+              voiceConfig: {
+                prebuiltVoiceConfig: { voiceName: "Aoede" },
+              },
+            },
+          },
+        }),
+      },
+    );
+    if (!res.ok) {
+      console.error("Gemini TTS HTTP error:", res.status);
+      return null;
+    }
+    const json = await res.json();
+    const parts = json?.candidates?.[0]?.content?.parts || [];
+    const audioPart = parts.find((p: any) => p?.inlineData?.data);
+    if (!audioPart?.inlineData?.data) return null;
+
+    const mime = String(audioPart.inlineData.mimeType || "audio/L16;rate=24000");
+    const rateMatch = mime.match(/rate=(\d+)/i);
+    const sampleRate = rateMatch ? Number(rateMatch[1]) : 24000;
+    const rawBytes = decodeBase64ToBytes(audioPart.inlineData.data);
+
+    if (mime.includes("mpeg") || mime.includes("mp3")) return rawBytes;
+    return await encodePcm16ToMp3(rawBytes, sampleRate);
+  } catch (err) {
+    console.error("Gemini TTS error:", err);
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function uploadWhatsAppAudioMp3(mp3Bytes: Uint8Array): Promise<string | null> {
+  if (!WA_TOKEN) return null;
+  try {
+    const form = new FormData();
+    form.append("messaging_product", "whatsapp");
+    form.append("type", "audio/mpeg");
+    form.append("file", new Blob([mp3Bytes], { type: "audio/mpeg" }), "michu_voz.mp3");
+    const res = await fetch(`${GRAPH_API}/${WA_PHONE_ID}/media`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${WA_TOKEN}` },
+      body: form,
+    });
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok || !json?.id) {
+      console.error("WA media upload error:", JSON.stringify(json));
+      return null;
+    }
+    return String(json.id);
+  } catch (err) {
+    console.error("WA media upload exception:", err);
+    return null;
+  }
+}
+
+async function replyAudioFromText(
+  to: string,
+  spokenText: string,
+  userId: string | null = null,
+  userName: string | null = null,
+): Promise<boolean> {
+  const mp3 = await generateGeminiTtsMp3(spokenText);
+  if (!mp3) return false;
+  const mediaId = await uploadWhatsAppAudioMp3(mp3);
+  if (!mediaId) return false;
+  const res = await sendWhatsAppRaw(to, { type: "audio", audio: { id: mediaId } });
+  if (res.ok) {
+    await logMessage(to, "out", "audio", `[Audio TTS] ${cleanTextForSpeech(spokenText).slice(0, 220)}`, userId, userName);
+  }
+  return Boolean(res.ok);
+}
+
+// ---------------- Guías de Condiciones de Salud y Semáforo ----------------
+const HEALTH_CONDITION_LABELS: Record<string, string> = {
+  triglycerides: "🫀 Triglicéridos altos",
+  cholesterol: "❤️ Colesterol LDL alto",
+  diabetes: "🩺 Diabetes / Glucosa / RI",
+  hypertension: "💓 Hipertensión / Bajo sodio",
+  celiac: "🌾 Sin TACC / Celíaco",
+  lactose: "🥛 Sin lactosa",
+};
+
+const HEALTH_CONDITION_GUIDES: Record<string, string> = {
+  triglycerides:
+    "Triglicéridos altos: EVITAR/REDUCIR azúcares simples (azúcar, dulces, mermeladas comunes, gaseosas, jugos de fruta), harinas refinadas (pan blanco, facturas, galletitas, fideos comunes en exceso), alcohol y frituras/grasas trans. FAVORECER pescados con omega-3 (caballa, sardinas, atún, salmón, merluza), avena, legumbres, verduras, frutas enteras con cáscara en porción moderada, nueces/chía/lino y aceite de oliva crudo.",
+  cholesterol:
+    "Colesterol LDL alto: EVITAR embutidos, fiambres, manteca, crema, cortes grasos, frituras y ultraprocesados. FAVORECER fibra soluble (avena, legumbres, manzana), aceite de oliva, palta, frutos secos, pescado y carnes magras.",
+  diabetes:
+    "Diabetes / Control de glucosa / RI: EVITAR azúcares libres, jugos y harinas refinadas solas. FAVORECER carbohidratos integrales en porción medida siempre combinados con proteína, fibra y grasas saludables para evitar picos glucémicos.",
+  hypertension:
+    "Hipertensión / Bajo sodio: EVITAR fiambres, embutidos, quesos duros salados, caldos en cubito, snacks salados y enlatados sin enjuagar. FAVORECER hierbas aromáticas, limón, verduras frescas y alimentos ricos en potasio.",
+  celiac:
+    "Celiaquía / Sin TACC: PROHIBIDO trigo, avena, cebada, centeno y contaminación cruzada. Verificar siempre el logo oficial Sin TACC.",
+  lactose:
+    "Intolerancia a la lactosa: EVITAR leche común, crema y quesos blandos frescos con lactosa. FAVORECER lácteos deslactosados, bebidas vegetales sin azúcar o quesos duros estacionados.",
+};
+
+function formatFoodConsultCard(fc: any, healthConditions: string[] = []): string {
+  const light = String(fc.trafficLight || "yellow").toLowerCase();
+  const icon = light === "green" ? "🟢" : light === "red" ? "🔴" : "🟡";
+  const defaultVerdict = light === "green" ? "SÍ, RECOMENDADO" : light === "red" ? "MEJOR EVITAR" : "CON MODERACIÓN";
+  const verdict = String(fc.verdictLabel || defaultVerdict).toUpperCase();
+  const foodName = String(fc.foodName || "Alimento consultado").slice(0, 90);
+  const condLabels = (healthConditions || [])
+    .map((c) => HEALTH_CONDITION_LABELS[c])
+    .filter(Boolean);
+  const condLine = condLabels.length ? `\n_Para tu cuidado: ${condLabels.join(" • ")}_` : "";
+  const whyLine = fc.why ? `\n\n${String(fc.why).trim()}` : "";
+  const howLine = fc.howToEat ? `\n\n🍽️ *Cómo conviene:* ${String(fc.howToEat).trim()}` : "";
+  const alts = Array.isArray(fc.alternatives) ? fc.alternatives.filter(Boolean).slice(0, 3) : [];
+  const altsLine = alts.length ? `\n\n🔄 *Buenas alternativas:*\n${alts.map((a: string) => `• ${a}`).join("\n")}` : "";
+  return `${icon} *${verdict}* — *${foodName}*${condLine}${whyLine}${howLine}${altsLine}\n\n🩺 _Guía nutricional orientativa; consultá siempre con tu médico/nutricionista._`;
+}
+
 async function replyButtons(
   to: string,
   bodyText: string,
@@ -720,6 +929,9 @@ function computeDayStats(td: any, dateKey: string) {
     weightKg: w,
     dietType: String(p.dietType || p.macroPreset || "balanced"),
     healthConditions: Array.isArray(p.healthConditions) ? p.healthConditions : [],
+    healthNotes: String(p.healthNotes || "").trim(),
+    simpleHealthMode: Boolean(p.simpleHealthMode),
+    whatsappVoiceMode: String(p.whatsappVoiceMode || "off"),
     allergies: Array.isArray(p.allergies) ? p.allergies : [],
   };
 }
@@ -812,9 +1024,18 @@ async function parseUserMessageWithGemini(
 
   const mealsReal = stats.mealsList.length ? stats.mealsList.join("; ") : "ninguna todavía";
   const exReal = stats.exercisesList.length ? stats.exercisesList.join("; ") : "ninguno todavía";
+  const condList: string[] = Array.isArray(stats.healthConditions) ? stats.healthConditions : [];
+  const healthGuidesBlock = condList.length
+    ? `\nCUIDADOS DE SALUD ACTIVOS DEL USUARIO (APLICAR SIEMPRE):\n${condList.map((c) => `- ${HEALTH_CONDITION_GUIDES[c] || c}`).join("\n")}${stats.healthNotes ? `\n- Nota personal del usuario: ${stats.healthNotes}` : ""}`
+    : (stats.healthNotes ? `\nNOTA DE SALUD DEL USUARIO: ${stats.healthNotes}` : "");
+
+  const simpleToneNote = stats.simpleHealthMode
+    ? "\nMODO ADULTO MAYOR / CLARO Y AMIGABLE ACTIVO: Hablá con tono muy cálido, respetuoso, claro y sencillo (sin jerga fitness como 'macros', 'déficit', 'cutting' o 'bulk'); enfocate en salud, porciones cotidianas (ej: 'media taza', 'un puñadito') y bienestar."
+    : "";
+
   const prefsLine = [
     stats.dietType ? `Dieta: ${stats.dietType}` : "",
-    stats.healthConditions?.length ? `Cuidados nutricionales: ${stats.healthConditions.join(", ")}` : "",
+    condList.length ? `Cuidados nutricionales: ${condList.map((c) => HEALTH_CONDITION_LABELS[c] || c).join(", ")}` : "",
     stats.allergies?.length ? `Intolerancias: ${stats.allergies.join(", ")}` : "",
   ].filter(Boolean).join(" | ");
 
@@ -822,20 +1043,30 @@ async function parseUserMessageWithGemini(
   const rangesLine = `Desayuno ~${sr.breakfast.min}-${sr.breakfast.max} kcal | Almuerzo ~${sr.lunch.min}-${sr.lunch.max} kcal${sr.lunch.fromHistory ? " (tu promedio real)" : ""} | Merienda ~${sr.snack.min}-${sr.snack.max} kcal | Cena ~${sr.dinner.min}-${sr.dinner.max} kcal${sr.dinner.fromHistory ? " (tu promedio real)" : ""}`;
 
   const prompt = `Sos Michu, el gatito asistente nutricional argentino de Michu Fit hablando por WhatsApp con ${userName}.
-${toneGuide}
+${toneGuide}${simpleToneNote}
 Contexto REAL de hoy de ${userName} (peso actual ${stats.weightKg} kg${prefsLine ? ` • ${prefsLine}` : ""}):
 - Consumió: ${stats.kcal} / ${stats.targetKcal} kcal (le quedan ${stats.remKcal} kcal), proteína ${stats.prot}g / ${stats.targetProt}g, agua ${stats.water}/${stats.waterGoal} vasos.
 - Rango calórico habitual por comida de ${userName}: ${rangesLine}.
 - Comidas REALES guardadas hoy: ${mealsReal}.
-- Entrenamientos REALES guardados hoy: ${exReal}.
-(Si el usuario pide sugerencias o recetas, respetá SIEMPRE su dieta/cuidados nutricionales/intolerancias arriba; no des diagnósticos médicos.)
+- Entrenamientos REALES guardados hoy: ${exReal}.${healthGuidesBlock}
+(Si el usuario pregunta por un alimento, pide sugerencias o recetas, respetá SIEMPRE sus cuidados nutricionales/condiciones de salud arriba; no des diagnósticos médicos.)
 Momento sugerido por horario actual: "${defaultSlot}".
 ${catalogHint}
 ${recentContext}
 
 Analizá el mensaje (texto, foto de comida/tabla nutricional o audio) y devolvé ÚNICAMENTE un JSON válido con esta estructura exacta:
 {
-  "intent": "log_food" | "save_custom_food" | "suggest_recipe" | "log_exercise" | "log_water" | "log_weight" | "query_day" | "chat",
+  "intent": "food_consult" | "log_food" | "save_custom_food" | "suggest_recipe" | "log_exercise" | "log_water" | "log_weight" | "query_day" | "chat",
+  "foodConsult": {
+    "foodName": "Nombre claro del alimento o producto consultado (ej: Banana madura, Polenta con queso, Galletitas de agua)",
+    "trafficLight": "green" | "yellow" | "red",
+    "verdictLabel": "SÍ, RECOMENDADO" | "CON MODERACIÓN" | "MEJOR EVITAR",
+    "why": "Explicación clara y directa de 2 a 3 oraciones sobre cómo impacta ese alimento en sus condiciones de salud (ej: triglicéridos, glucosa, colesterol, presión) o en su objetivo",
+    "howToEat": "Porción cotidiana sugerida y cómo combinarlo para cuidarse mejor (ej: media banana poco madura con un puñadito de nueces)",
+    "alternatives": ["Alternativa 1 recomendada en Argentina", "Alternativa 2 recomendada", "Alternativa 3 recomendada"],
+    "spokenSummary": "Resumen hablado natural, cálido y pausado en español rioplatense sin emojis ni símbolos ni asteriscos (máx 360 chars) para leer en nota de voz",
+    "estimatedMeal": { "name": "Porción estándar del alimento", "kcal": 0, "p": 0, "c": 0, "f": 0, "emoji": "🍽️" }
+  },
   "meal": {
     "name": "Descripción clara y concisa en español argentino (ej: 200g pechuga de pollo + ensalada)",
     "kcal": 0,
@@ -884,10 +1115,17 @@ Analizá el mensaje (texto, foto de comida/tabla nutricional o audio) y devolvé
   },
   "waterGlasses": 0,
   "weightKg": 0,
+  "healthTip": "Si el usuario tiene condiciones de salud activas y registró una comida (log_food), 1 consejo breve y útil (máx 110 chars) relacionado con su condición; si no, vacío",
   "comment": "Frase muy breve (máx 90 chars), amable y natural comentando lo registrado",
-  "reply": "Respuesta amable, natural y útil en español rioplatense (máx 350 chars) cuando intent es query_day o chat"
+  "reply": "Respuesta amable, natural y útil en español rioplatense (máx 380 chars) cuando intent es query_day o chat",
+  "spokenSummary": "Opcional: versión hablada limpia y cálida (sin emojis ni asteriscos, máx 340 chars) para leer en voz alta cuando sea chat, query_day o receta"
 }
 Reglas ESTRICTAS:
+- SEMÁFORO / CONSULTA DE ALIMENTOS ("¿Puedo comer X?"):
+  * Si el usuario PREGUNTA por texto, audio o foto si puede comer/tomar un alimento o producto, si le sube los triglicéridos/colesterol/azúcar/presión, si es bueno o malo, si conviene con moderación, o manda foto de un producto/etiqueta en el súper preguntando "¿esto lo puedo llevar/comer?" -> intent="food_consult" (NUNCA lo anotes como log_food porque solo está preguntando).
+  * Evaluá con criterio nutricional estricto según sus CUIDADOS DE SALUD ACTIVOS (en especial triglicéridos altos, colesterol, diabetes, hipertensión, celiaquía, lactosa).
+  * Elegí trafficLight="green" (ayuda a mejorar su condición), "yellow" (solo con moderación/porción medida y buena combinación), o "red" (conviene evitar porque empeora su condición).
+  * Completá siempre "foodConsult.spokenSummary" en tono cálido, claro y natural (sin emojis ni asteriscos) listo para ser escuchado en una nota de voz.
 - RECETAS ADAPTADAS AL USUARIO:
   * Si pide una receta, cómo preparar o adaptar un plato/antojo (ej: "receta de ñoquis con estofado de carne", "pasame una receta fit de pizza", "qué puedo cocinar con pollo y zapallito", "dame una idea de cena rica con receta") -> intent="suggest_recipe".
   * Adaptá el plato con ingredientes reales de Argentina (cortes magros como cuadril/peceto/nalga/pechuga, verduras, porciones inteligentes) para que los macros POR PORCIÓN encajen justo dentro de su rango habitual de esa comida (${rangesLine}) y sin pasarse si hoy le quedan pocas calorías (${stats.remKcal} kcal).
@@ -1429,6 +1667,7 @@ async function handleInteractiveAction(phone: string, user: any, actionId: strin
       "Acciones rápidas",
       [
         { id: "day_summary", title: "📊 Ver resumen de hoy", description: "Calorías, proteína, macros y agua" },
+        { id: "food_consult_help", title: "🚦 Consultar alimento", description: "Preguntá si podés comer algo según tu salud" },
         { id: "recipe_prompt_help", title: "👨‍🍳 Receta adaptada", description: "Pedime cualquier plato en tu rango" },
         { id: "list_custom_foods", title: "⭐ Mis alimentos guardados", description: "Ver o sumar tus etiquetas frecuentes" },
         { id: "water_plus_1", title: "💧 Sumar 1 vaso de agua", description: "+250 ml a tu hidratación diaria" },
@@ -1438,6 +1677,86 @@ async function handleInteractiveAction(phone: string, user: any, actionId: strin
       user.id,
       user.name,
     );
+    return;
+  }
+
+  if (actionId === "food_consult_help") {
+    const conds = Array.isArray(td.profile?.healthConditions) ? td.profile.healthConditions : [];
+    const condTxt = conds.length
+      ? `Tengo en cuenta tus cuidados: *${conds.map((c: string) => HEALTH_CONDITION_LABELS[c] || c).join(", ")}*.`
+      : `Podés configurar tus condiciones de salud (ej: *Triglicéridos altos*) desde *Perfil* en la App.`;
+    await replyText(
+      phone,
+      `🚦 *Semáforo de Alimentos de Michu*\n\nPreguntame por *texto, audio o foto de un envase* cualquier alimento y te digo al toque si es:\n🟢 *SÍ, RECOMENDADO*\n🟡 *CON MODERACIÓN* (cuánto y cómo combinarlo)\n🔴 *MEJOR EVITAR* (+ reemplazos ricos)\n\n${condTxt}\n\n*Ejemplos:*\n• _"¿Puedo comer banana?"_\n• _"¿La polenta me sube los triglicéridos?"_\n• 📸 Mandá foto de unas galletitas en el súper y preguntame _"¿esto lo puedo llevar?"_`,
+      user.id,
+      user.name,
+    );
+    return;
+  }
+
+  if (actionId === "log_pending_consult") {
+    const fc = td.pendingFoodConsult;
+    const est = fc?.estimatedMeal;
+    if (!fc || !est || (!est.name && !fc.foodName)) {
+      await replyText(phone, "🐱 Ya no tenía esa consulta pendiente. Decime qué comiste y te lo anoto al toque.", user.id, user.name);
+      return;
+    }
+    const { timeStr, hour } = getArgentinaNow();
+    const slot = defaultMealSlotByHour(hour);
+    const day = ensureTodayRecord(td, dateKey);
+    const mealId = `m-${Date.now()}-wsp`;
+    const newMeal = {
+      id: mealId,
+      name: String(est.name || fc.foodName).slice(0, 140),
+      kcal: Math.max(0, Math.round(Number(est.kcal) || 120)),
+      p: Math.max(0, Math.round((Number(est.p) || 0) * 10) / 10),
+      c: Math.max(0, Math.round((Number(est.c) || 0) * 10) / 10),
+      f: Math.max(0, Math.round((Number(est.f) || 0) * 10) / 10),
+      emoji: String(est.emoji || "🍽️").slice(0, 4),
+      mealType: slot,
+      time: timeStr,
+      updatedAt: Date.now(),
+    };
+    day.meals.push(newMeal);
+    await saveUserDoc(user.id, doc);
+    const st = computeDayStats(td, dateKey);
+    await replyButtons(
+      phone,
+      `🐱 ¡Anotado en *${SLOT_LABELS[slot]}*, ${user.name}!\n${newMeal.emoji} *${newMeal.name}*\n🔥 *${newMeal.kcal} kcal* (${newMeal.p}g P • ${newMeal.c}g C • ${newMeal.f}g G)\n\nTe quedan *${st.remKcal} kcal* hoy.`,
+      [
+        { id: `undo:${dateKey}:${mealId}`, title: "🗑️ Deshacer" },
+        { id: "day_summary", title: "📊 Mi día" },
+      ],
+      user.id,
+      user.name,
+    );
+    return;
+  }
+
+  if (actionId === "consult_more_alts") {
+    const fc = td.pendingFoodConsult;
+    if (!fc?.foodName) {
+      await replyText(phone, "🐱 Preguntame por cualquier alimento (ej: _\"¿Puedo comer galletitas de agua?\"_) y te paso las mejores alternativas.", user.id, user.name);
+      return;
+    }
+    const { hour } = getArgentinaNow();
+    const defaultSlot = defaultMealSlotByHour(hour);
+    const statsBefore = computeDayStats(td, dateKey);
+    const parsedAlts = await parseUserMessageWithGemini(
+      `El usuario consultó recién por "${fc.foodName}" y pidió MÁS ALTERNATIVAS saludables (🟢) fáciles de conseguir en Argentina que cuiden sus condiciones de salud. Respondé con intent="chat" dando 4 opciones prácticas con breve explicación en "reply" y un resumen hablado cálido en "spokenSummary".`,
+      null,
+      statsBefore,
+      user.name || "Campeón",
+      "",
+      defaultSlot,
+      String(td.profile?.moodMode || "tender"),
+      "",
+    );
+    const txt = parsedAlts?.reply || `🟢 Buenas alternativas a *${fc.foodName}*: elegí opciones ricas en fibra natural, proteínas magras o grasas saludables (pescado, avena, legumbres, frutas enteras o frutos secos sin sal).`;
+    await replyText(phone, `🔄 *Más alternativas a ${fc.foodName}:*\n\n${txt}`, user.id, user.name);
+    if (shouldSendVoiceReply(td.profile, "text")) {
+      await replyAudioFromText(phone, parsedAlts?.spokenSummary || txt, user.id, user.name);
+    }
     return;
   }
 
@@ -1977,6 +2296,26 @@ Deno.serve(async (req: Request) => {
       await handleInteractiveAction(from, user, "list_custom_foods");
       return new Response(JSON.stringify({ ok: true }), { status: 200, headers: CORS_HEADERS });
     }
+    if (/^(activar audio|responder con audio|modo audio|audio si|audio sí|quiero audio)$/.test(lower)) {
+      const docV = user.user_doc || {};
+      const tdV = docV.trackerData || (docV.trackerData = { days: {}, profile: {}, weightLog: [] });
+      tdV.profile = tdV.profile || {};
+      tdV.profile.whatsappVoiceMode = "always";
+      await saveUserDoc(user.id, docV);
+      const confirmTxt = `🔊 ¡Listo, *${user.name}*! Activé las *respuestas con audio* en WhatsApp. A partir de ahora, además del texto te voy a mandar una nota de voz clara y amigable. (Para volver a solo texto escribime _"desactivar audio"_).`;
+      await replyText(from, confirmTxt, user.id, user.name);
+      await replyAudioFromText(from, `Listo ${user.name}, activé las respuestas con audio. A partir de ahora cuando me preguntes por un alimento, te voy a responder por texto y también con mi voz.`, user.id, user.name);
+      return new Response(JSON.stringify({ ok: true }), { status: 200, headers: CORS_HEADERS });
+    }
+    if (/^(desactivar audio|solo texto|sin audio|audio no|quitar audio)$/.test(lower)) {
+      const docV = user.user_doc || {};
+      const tdV = docV.trackerData || (docV.trackerData = { days: {}, profile: {}, weightLog: [] });
+      tdV.profile = tdV.profile || {};
+      tdV.profile.whatsappVoiceMode = "off";
+      await saveUserDoc(user.id, docV);
+      await replyText(from, `💬 ¡Perfecto, *${user.name}*! Volví al modo *solo texto*. Cuando quieras volver a escuchar mis respuestas escribime _"activar audio"_.`, user.id, user.name);
+      return new Response(JSON.stringify({ ok: true }), { status: 200, headers: CORS_HEADERS });
+    }
 
     // Descargar foto o audio si corresponde
     let media: { base64: string; mimeType: string } | null = null;
@@ -2010,7 +2349,39 @@ Deno.serve(async (req: Request) => {
       return new Response(JSON.stringify({ ok: true }), { status: 200, headers: CORS_HEADERS });
     }
 
-    if (parsed.intent === "save_custom_food" && (parsed.customFood?.name || parsed.meal?.name)) {
+    const wantsVoice = shouldSendVoiceReply(td.profile, msgType);
+
+    if (parsed.intent === "food_consult" && parsed.foodConsult && (parsed.foodConsult.foodName || parsed.foodConsult.why)) {
+      const fc = parsed.foodConsult;
+      const savedConsult = {
+        foodName: String(fc.foodName || textBody || "Alimento consultado").slice(0, 90),
+        trafficLight: ["green", "yellow", "red"].includes(String(fc.trafficLight || "").toLowerCase())
+          ? String(fc.trafficLight).toLowerCase()
+          : "yellow",
+        verdictLabel: String(fc.verdictLabel || "").slice(0, 32),
+        why: String(fc.why || "").slice(0, 420),
+        howToEat: String(fc.howToEat || "").slice(0, 260),
+        alternatives: Array.isArray(fc.alternatives) ? fc.alternatives.map((a: any) => String(a).slice(0, 90)).slice(0, 3) : [],
+        spokenSummary: String(fc.spokenSummary || "").slice(0, 500),
+        estimatedMeal: fc.estimatedMeal && fc.estimatedMeal.name ? fc.estimatedMeal : null,
+        createdAt: Date.now(),
+      };
+      td.pendingFoodConsult = savedConsult;
+      await saveUserDoc(user.id, doc);
+
+      const cardText = formatFoodConsultCard(savedConsult, statsBefore.healthConditions);
+      const consultBtns = [
+        { id: "consult_more_alts", title: "🔄 Más alternativas" },
+        ...(savedConsult.estimatedMeal ? [{ id: "log_pending_consult", title: "🍽️ Anotar que comí" }] : []),
+        { id: "open_menu", title: "⚙️ Opciones" },
+      ].slice(0, 3);
+
+      await replyButtons(from, cardText, consultBtns, user.id, user.name);
+      if (wantsVoice) {
+        const speechScript = savedConsult.spokenSummary || `${savedConsult.foodName}: ${savedConsult.verdictLabel}. ${savedConsult.why} ${savedConsult.howToEat}`;
+        await replyAudioFromText(from, speechScript, user.id, user.name);
+      }
+    } else if (parsed.intent === "save_custom_food" && (parsed.customFood?.name || parsed.meal?.name)) {
       const rawCustom = parsed.customFood?.name ? parsed.customFood : {
         name: parsed.meal?.name || textBody,
         kcal: parsed.meal?.kcal,
@@ -2118,6 +2489,9 @@ Deno.serve(async (req: Request) => {
       const matchedLine = parsed.meal.matchedSavedFood
         ? `\n📌 _Usando tabla guardada: ${String(parsed.meal.matchedSavedFood).slice(0, 50)}_`
         : "";
+      const healthTipLine = parsed.healthTip
+        ? `\n🩺 _${String(parsed.healthTip).trim().slice(0, 140)}_`
+        : "";
       const commentLine = parsed.comment ? `\n💬 _${String(parsed.comment).trim()}_` : "";
 
       const actionButtons = hasCandidateLabel
@@ -2134,11 +2508,15 @@ Deno.serve(async (req: Request) => {
 
       await replyButtons(
         from,
-        `🐱 ¡Anotado en *${SLOT_LABELS[slot]}*, ${user.name}!\n${newMeal.emoji} *${newMeal.name}*\n🔥 *${newMeal.kcal} kcal* (${newMeal.p}g P • ${newMeal.c}g C • ${newMeal.f}g G)${matchedLine}${commentLine}\n\n${remTxt}`,
+        `🐱 ¡Anotado en *${SLOT_LABELS[slot]}*, ${user.name}!\n${newMeal.emoji} *${newMeal.name}*\n🔥 *${newMeal.kcal} kcal* (${newMeal.p}g P • ${newMeal.c}g C • ${newMeal.f}g G)${matchedLine}${healthTipLine}${commentLine}\n\n${remTxt}`,
         actionButtons,
         user.id,
         user.name,
       );
+      if (wantsVoice) {
+        const mealSpeech = parsed.spokenSummary || `Anoté ${newMeal.name} en ${SLOT_LABELS[slot]}. ${parsed.healthTip || parsed.comment || ""}`;
+        await replyAudioFromText(from, mealSpeech, user.id, user.name);
+      }
     } else if (parsed.intent === "log_exercise" && parsed.exercise && (Number(parsed.exercise.minutes) > 0 || Number(parsed.exercise.kcal) > 0 || parsed.exercise.name)) {
       const day = ensureTodayRecord(td, dateKey);
       const mins = Math.max(5, Math.round(Number(parsed.exercise.minutes) || 30));
@@ -2203,17 +2581,21 @@ Deno.serve(async (req: Request) => {
         user.name,
       );
     } else {
+      const replyBody = parsed.reply || "🐱 Contame qué comiste o preguntame si podés comer algún alimento (por texto, foto o audio):";
       await replyButtons(
         from,
-        parsed.reply || "🐱 Contame qué comiste (texto, foto o audio) o elegí una opción:",
+        replyBody,
         [
+          { id: "food_consult_help", title: "🚦 Consultar alimento" },
           { id: "day_summary", title: "📊 Mi día" },
-          { id: "water_plus_1", title: "💧 +1 Agua" },
           { id: "open_menu", title: "⚙️ Opciones" },
         ],
         user.id,
         user.name,
       );
+      if (wantsVoice) {
+        await replyAudioFromText(from, parsed.spokenSummary || replyBody, user.id, user.name);
+      }
     }
   } catch (err) {
     console.error("Webhook processing error:", err);
