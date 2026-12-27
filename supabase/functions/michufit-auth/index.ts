@@ -117,6 +117,53 @@ async function sbAdminPatchAuthUid(userId: string, authUid: string) {
   );
 }
 
+async function sbAdminUpsertUserDoc(userObj: any) {
+  const row = {
+    id: String(userObj.id),
+    username: String(userObj.username || userObj.email || userObj.id),
+    email: String(userObj.email || "").trim().toLowerCase(),
+    name: String(userObj.name || "Usuario").trim(),
+    role: String(userObj.role || "patient"),
+    status: String(userObj.status || "approved"),
+    user_doc: userObj,
+    updated_at: new Date().toISOString(),
+  };
+  const res = await fetch(`${SUPABASE_URL}/rest/v1/michufit_users`, {
+    method: "POST",
+    headers: {
+      apikey: SUPABASE_SERVICE_KEY,
+      Authorization: `Bearer ${SUPABASE_SERVICE_KEY}`,
+      "Content-Type": "application/json",
+      Prefer: "resolution=merge-duplicates,return=representation",
+    },
+    body: JSON.stringify([row]),
+  });
+  if (!res.ok) {
+    const errText = await res.text().catch(() => "");
+    throw new Error(`Upsert user failed (${res.status}): ${errText.slice(0, 180)}`);
+  }
+  const rows = await res.json();
+  return Array.isArray(rows) && rows[0] ? rows[0] : row;
+}
+
+async function sbAdminFindCoachByInviteCode(inviteCode: string): Promise<any | null> {
+  const clean = String(inviteCode || "").trim().toUpperCase();
+  if (!clean) return null;
+  const res = await fetch(
+    `${SUPABASE_URL}/rest/v1/michufit_users?role=in.(nutritionist,coach,superadmin)&status=eq.approved&select=id,name,role,user_doc`,
+    {
+      headers: {
+        apikey: SUPABASE_SERVICE_KEY,
+        Authorization: `Bearer ${SUPABASE_SERVICE_KEY}`,
+      },
+    },
+  );
+  if (!res.ok) return null;
+  const rows = await res.json();
+  if (!Array.isArray(rows)) return null;
+  return rows.find((r: any) => String(r?.user_doc?.inviteCode || "").trim().toUpperCase() === clean) || null;
+}
+
 async function ensureAuthUserAndSession(userRow: any): Promise<{ authUid: string; session: any }> {
   const authEmail = normalizeAuthEmail(userRow);
   const internalPwd = await deriveAuthPassword(userRow.id);
@@ -401,6 +448,251 @@ Deno.serve(async (req: Request) => {
         200,
         cors,
       );
+    }
+
+    // 5. REGISTRO DE NUEVO USUARIO CON EMAIL + OTP (sin requerir RLS anon)
+    if (action === "register") {
+      const userObj = body.userObj;
+      const email = String(userObj?.email || "").trim().toLowerCase();
+      const name = String(userObj?.name || "").trim();
+      const inviteCode = String(body.inviteCode || "").trim().toUpperCase();
+      if (!userObj || !email || !email.includes("@") || !name) {
+        return jsonResp({ ok: false, error: "Datos de registro incompletos" }, 400, cors);
+      }
+
+      const existingRows = await sbAdminGetUsersByIdent(email);
+      const existing = existingRows.find((r: any) => String(r.email || "").trim().toLowerCase() === email);
+      if (existing) {
+        if (existing.status === "pending_email" || existing.status === "pending") {
+          const prevDoc = existing.user_doc || {};
+          const mergedDoc = {
+            ...prevDoc,
+            id: existing.id,
+            username: email,
+            email,
+            name: name || existing.name,
+            passwordHash: userObj.passwordHash || prevDoc.passwordHash,
+            status: "pending_email",
+            otpCodeHash: userObj.otpCodeHash,
+            otpExpiresAt: userObj.otpExpiresAt,
+            trackerData: userObj.trackerData || prevDoc.trackerData,
+          };
+          await sbAdminUpsertUserDoc(mergedDoc);
+          return jsonResp({ ok: true, user: mergedDoc }, 200, cors);
+        }
+        return jsonResp(
+          { ok: false, error: "Ya existe una cuenta activa con ese correo electrónico. Podés iniciar sesión o tocar «¿Olvidaste tu clave?»." },
+          409,
+          cors,
+        );
+      }
+
+      if (inviteCode) {
+        const coach = await sbAdminFindCoachByInviteCode(inviteCode);
+        if (coach) {
+          userObj.nutritionistId = coach.id;
+          userObj.coachName = coach.name || "";
+        }
+      }
+      userObj.email = email;
+      userObj.username = email;
+      userObj.status = "pending_email";
+      await sbAdminUpsertUserDoc(userObj);
+      return jsonResp({ ok: true, user: userObj }, 200, cors);
+    }
+
+    // 6. VERIFICAR OTP DE 6 DÍGITOS (activar cuenta o restablecer contraseña + emitir JWT real)
+    if (action === "verify_otp") {
+      const email = String(body.email || "").trim().toLowerCase();
+      const codeHash = String(body.codeHash || "").trim();
+      const isReset = Boolean(body.isPasswordReset);
+      const newPasswordHash = String(body.newPasswordHash || "").trim();
+      if (!email || !codeHash) return jsonResp({ ok: false, error: "Datos OTP incompletos" }, 400, cors);
+
+      const rows = await sbAdminGetUsersByIdent(email);
+      const matched = rows.find((r: any) => String(r.email || "").trim().toLowerCase() === email);
+      const doc = matched?.user_doc || {};
+      if (!matched || !doc.otpCodeHash) {
+        return jsonResp({ ok: false, error: "No encontramos un código pendiente para ese correo. Tocá «Reenviar código»." }, 404, cors);
+      }
+      if (matched.status === "blocked") {
+        return jsonResp({ ok: false, error: "Esta cuenta se encuentra pausada por el administrador." }, 403, cors);
+      }
+      if (Number(doc.otpExpiresAt || 0) < Date.now()) {
+        return jsonResp({ ok: false, error: "El código venció (dura 15 min). Tocá «Reenviar código» para recibir uno nuevo." }, 400, cors);
+      }
+      if (String(doc.otpCodeHash) !== codeHash) {
+        return jsonResp({ ok: false, error: "Código incorrecto. Revisá los 6 números en el último mail recibido." }, 401, cors);
+      }
+
+      const wasFirstActivation = matched.status !== "approved";
+      const updatedDoc = {
+        ...doc,
+        id: matched.id,
+        username: matched.username || email,
+        email,
+        name: matched.name || doc.name || "Usuario",
+        role: matched.role || doc.role || "patient",
+        status: "approved",
+        emailVerified: true,
+      };
+      delete updatedDoc.otpCodeHash;
+      delete updatedDoc.otpExpiresAt;
+      if (isReset && newPasswordHash) {
+        updatedDoc.passwordHash = newPasswordHash;
+      }
+
+      const savedRow = await sbAdminUpsertUserDoc(updatedDoc);
+      const { authUid, session } = await ensureAuthUserAndSession(savedRow);
+      return jsonResp(
+        {
+          ok: true,
+          wasFirstActivation,
+          authUid,
+          session: {
+            access_token: session.access_token,
+            refresh_token: session.refresh_token,
+            expires_at: session.expires_at || Math.floor(Date.now() / 1000) + 3600,
+          },
+          user: { ...updatedDoc, auth_uid: authUid },
+        },
+        200,
+        cors,
+      );
+    }
+
+    // 7. SOLICITAR / REENVIAR CÓDIGO OTP (verificación o recupero de contraseña)
+    if (action === "request_otp") {
+      const email = String(body.email || "").trim().toLowerCase();
+      const otpCodeHash = String(body.otpCodeHash || "").trim();
+      const otpExpiresAt = Number(body.otpExpiresAt || 0);
+      if (!email || !otpCodeHash || !otpExpiresAt) {
+        return jsonResp({ ok: false, error: "Datos incompletos para generar código" }, 400, cors);
+      }
+      const rows = await sbAdminGetUsersByIdent(email);
+      const matched = rows.find((r: any) => String(r.email || "").trim().toLowerCase() === email);
+      if (!matched) {
+        return jsonResp({ ok: false, error: "No encontramos ninguna cuenta registrada con ese correo electrónico." }, 404, cors);
+      }
+      if (matched.status === "blocked") {
+        return jsonResp({ ok: false, error: "Esta cuenta se encuentra pausada." }, 403, cors);
+      }
+      const updatedDoc = {
+        ...(matched.user_doc || {}),
+        id: matched.id,
+        username: matched.username || email,
+        email,
+        name: matched.name || matched.user_doc?.name || "Usuario",
+        role: matched.role || "patient",
+        status: matched.status || "approved",
+        otpCodeHash,
+        otpExpiresAt,
+      };
+      await sbAdminUpsertUserDoc(updatedDoc);
+      return jsonResp({ ok: true, email, name: updatedDoc.name }, 200, cors);
+    }
+
+    // 8. GOOGLE LOGIN / REGISTRO COMPLETO CON CONTROL DE CONFLICTOS + JWT REAL
+    if (action === "google_upsert") {
+      const accessToken = String(body.accessToken || "").trim();
+      const intentMode = body.intentMode === "register" ? "register" : "login";
+      const conflictResolution = String(body.conflictResolution || "").trim();
+      const inviteCode = String(body.inviteCode || "").trim().toUpperCase();
+      if (!accessToken) return jsonResp({ ok: false, error: "Falta accessToken de Google" }, 400, cors);
+
+      const gRes = await fetch(`https://www.googleapis.com/oauth2/v3/userinfo?access_token=${encodeURIComponent(accessToken)}`);
+      if (!gRes.ok) return jsonResp({ ok: false, error: "No se pudo verificar la sesión con Google." }, 401, cors);
+      const gInfo = await gRes.json();
+      const gEmail = String(gInfo?.email || "").trim().toLowerCase();
+      if (!gEmail || !gInfo?.email_verified) {
+        return jsonResp({ ok: false, error: "Google no devolvió un correo verificado." }, 400, cors);
+      }
+
+      const candidates = await sbAdminGetUsersByIdent(gEmail);
+      const matched = candidates.find((r: any) => String(r.email || "").trim().toLowerCase() === gEmail);
+
+      if (matched) {
+        if (matched.status === "blocked") {
+          return jsonResp({ ok: false, error: "Esta cuenta se encuentra pausada por el administrador." }, 403, cors);
+        }
+        if (intentMode === "register" && !conflictResolution) {
+          return jsonResp({
+            ok: true,
+            requiresGoogleDecision: "already_exists",
+            googleEmail: gEmail,
+            existingName: matched.name || gEmail,
+          }, 200, cors);
+        }
+
+        const doc = {
+          ...(matched.user_doc || {}),
+          id: matched.id,
+          username: matched.username || gEmail,
+          email: gEmail,
+          name: matched.name || gEmail.split("@")[0],
+          role: matched.role || "patient",
+          status: "approved",
+          emailVerified: true,
+          googleSub: gInfo.sub || matched.user_doc?.googleSub || "",
+        };
+        if (conflictResolution === "update_goals" && body.updatedProfile && typeof body.updatedProfile === "object") {
+          doc.name = String(body.updatedProfile.name || doc.name);
+          doc.trackerData = doc.trackerData || {};
+          doc.trackerData.profile = { ...(doc.trackerData.profile || {}), ...body.updatedProfile };
+        }
+        const savedRow = await sbAdminUpsertUserDoc(doc);
+        const { authUid, session } = await ensureAuthUserAndSession(savedRow);
+        return jsonResp({
+          ok: true,
+          isNewUser: false,
+          authUid,
+          session: {
+            access_token: session.access_token,
+            refresh_token: session.refresh_token,
+            expires_at: session.expires_at || Math.floor(Date.now() / 1000) + 3600,
+          },
+          user: { ...doc, auth_uid: authUid },
+        }, 200, cors);
+      }
+
+      if (intentMode === "login" && conflictResolution !== "force_create") {
+        return jsonResp({
+          ok: true,
+          requiresGoogleDecision: "not_registered",
+          googleEmail: gEmail,
+          googleName: gInfo.given_name || gInfo.name || gEmail.split("@")[0],
+        }, 200, cors);
+      }
+
+      const newDoc = body.newUserDoc && typeof body.newUserDoc === "object" ? { ...body.newUserDoc } : {};
+      const cleanSlug = gEmail.replace(/[^a-z0-9]/g, "_").replace(/_+/g, "_").replace(/^_|_$/g, "").slice(0, 48);
+      newDoc.id = newDoc.id || (cleanSlug ? `u-${cleanSlug}` : `u-${Date.now()}`);
+      newDoc.email = gEmail;
+      newDoc.username = gEmail;
+      newDoc.googleSub = gInfo.sub || "";
+      newDoc.authProvider = "google";
+      newDoc.status = "approved";
+      newDoc.emailVerified = true;
+      if (inviteCode) {
+        const coach = await sbAdminFindCoachByInviteCode(inviteCode);
+        if (coach) {
+          newDoc.nutritionistId = coach.id;
+          newDoc.coachName = coach.name || "";
+        }
+      }
+      const savedRow = await sbAdminUpsertUserDoc(newDoc);
+      const { authUid, session } = await ensureAuthUserAndSession(savedRow);
+      return jsonResp({
+        ok: true,
+        isNewUser: true,
+        authUid,
+        session: {
+          access_token: session.access_token,
+          refresh_token: session.refresh_token,
+          expires_at: session.expires_at || Math.floor(Date.now() / 1000) + 3600,
+        },
+        user: { ...newDoc, auth_uid: authUid },
+      }, 200, cors);
     }
 
     return jsonResp({ ok: false, error: "Unknown action" }, 400, cors);

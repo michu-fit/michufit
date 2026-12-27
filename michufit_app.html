@@ -7231,40 +7231,9 @@
             }
 
             const pwdHash = sbHashPassword(pwd);
-            const users = await sbFetchAllUsers();
-            // Colisión verificada exclusivamente por correo electrónico único
-            const existingUser = users.find(u => (u.email || "").trim().toLowerCase() === email);
             const otpCode = String(Math.floor(100000 + Math.random() * 900000));
             const otpHash = sbHashPassword(otpCode);
             const otpExp = Date.now() + 15 * 60 * 1000;
-
-            if (existingUser) {
-              if (existingUser.status === "pending_email" || existingUser.status === "pending") {
-                existingUser.name = name || existingUser.name;
-                existingUser.passwordHash = pwdHash;
-                existingUser.status = "pending_email";
-                existingUser.otpCodeHash = otpHash;
-                existingUser.otpExpiresAt = otpExp;
-                if (Object.keys(profInit).length > 0) {
-                  existingUser.trackerData = sbCreateEmptyTrackerData(
-                    name, profInit.sex, profInit.age, profInit.weight, profInit.goalWeight, profInit.height, profInit
-                  );
-                }
-                await sbUpsertUser(existingUser);
-                await sbSendOtpEmailToUser(email, name, otpCode, "verify", users);
-                return sbJsonResponse({
-                  ok: true,
-                  requiresEmailOtp: true,
-                  email,
-                  name: existingUser.name
-                });
-              }
-              return sbJsonResponse({ ok: false, error: "Ya existe una cuenta activa con ese correo electrónico. Podés iniciar sesión o tocar «¿Olvidaste tu clave?»." }, 409);
-            }
-
-            const nutriUser = inviteCode
-              ? users.find(u => ["nutritionist", "coach", "superadmin"].includes(u.role) && u.status === "approved" && (u.inviteCode || "").toUpperCase() === inviteCode)
-              : null;
 
             const cleanIdentSlug = email.replace(/[^a-z0-9]/g, "_").replace(/_+/g, "_").replace(/^_|_$/g, "").slice(0, 48);
             const newId = cleanIdentSlug ? `u-${cleanIdentSlug}` : ("u-" + Date.now());
@@ -7290,10 +7259,10 @@
               otpCodeHash: otpHash,
               otpExpiresAt: otpExp,
               inviteCode: genCode,
-              nutritionistId: nutriUser ? nutriUser.id : null,
+              nutritionistId: null,
               coachNote: "",
               coachNoteUpdatedAt: "",
-              coachName: nutriUser ? nutriUser.name : "",
+              coachName: "",
               createdAt: createdStr,
               trackerData: sbCreateEmptyTrackerData(
                 name,
@@ -7306,10 +7275,20 @@
               )
             };
 
-            await sbUpsertUser(newUser);
-            users.push(newUser);
+            const regBridge = await sbCallAuthBridge({
+              action: "register",
+              userObj: newUser,
+              inviteCode
+            });
+            if (!regBridge.ok || !regBridge.data?.ok) {
+              return sbJsonResponse(
+                { ok: false, error: regBridge.data?.error || "No pudimos crear la cuenta en el servidor. Intentá nuevamente." },
+                regBridge.status || 500
+              );
+            }
 
-            const mailSent = await sbSendOtpEmailToUser(email, name, otpCode, "verify", users);
+            const sysUsers = await sbFetchAllUsers().catch(() => []);
+            const mailSent = await sbSendOtpEmailToUser(email, name, otpCode, "verify", sysUsers);
             if (!mailSent.ok) {
               return sbJsonResponse({ ok: false, error: "No pudimos enviar el código a ese correo. Verificá que esté bien escrito o usá Continuar con Google." }, 500);
             }
@@ -7318,14 +7297,14 @@
               ok: true,
               requiresEmailOtp: true,
               email,
-              name
+              name: regBridge.data?.user?.name || name
             });
           } finally {
             window._sbRegisterInFlight = false;
           }
         }
 
-        // 4b. POST /api/auth/verify-email-otp (Valida los 6 dígitos y aprueba automáticamente la cuenta al instante)
+        // 4b. POST /api/auth/verify-email-otp (Valida los 6 dígitos vía servidor y emite JWT real)
         if (method === "POST" && path.endsWith("/api/auth/verify-email-otp")) {
           const email = (body.email || "").trim().toLowerCase();
           const code = String(body.code || "").replace(/\D/g, "").trim();
@@ -7339,33 +7318,26 @@
             return sbJsonResponse({ ok: false, error: "Elegí una nueva contraseña de al menos 4 caracteres." }, 400);
           }
 
-          const users = await sbFetchAllUsers();
-          const target = users.find(u => (u.email || "").trim().toLowerCase() === email);
-          if (!target || !target.otpCodeHash) {
-            return sbJsonResponse({ ok: false, error: "No encontramos un código pendiente para ese correo. Tocá «Reenviar código»." }, 404);
-          }
-          if (target.status === "blocked") {
-            return sbJsonResponse({ ok: false, error: "Esta cuenta se encuentra pausada por el administrador." }, 403);
-          }
-          if (Number(target.otpExpiresAt || 0) < Date.now()) {
-            return sbJsonResponse({ ok: false, error: "El código venció (dura 15 min). Tocá «Reenviar código» para recibir uno nuevo." }, 400);
-          }
-          if (target.otpCodeHash !== sbHashPassword(code)) {
-            return sbJsonResponse({ ok: false, error: "Código incorrecto. Revisá los 6 números en el último mail recibido." }, 401);
-          }
-
-          const wasFirstActivation = target.status !== "approved";
-          target.status = "approved";
-          target.emailVerified = true;
-          delete target.otpCodeHash;
-          delete target.otpExpiresAt;
-          if (isReset && newPwd.length >= 4) {
-            target.passwordHash = sbHashPassword(newPwd);
+          const verBridge = await sbCallAuthBridge({
+            action: "verify_otp",
+            email,
+            codeHash: sbHashPassword(code),
+            isPasswordReset: isReset,
+            newPasswordHash: isReset && newPwd.length >= 4 ? sbHashPassword(newPwd) : ""
+          });
+          if (!verBridge.ok || !verBridge.data?.ok || !verBridge.data?.user) {
+            return sbJsonResponse(
+              { ok: false, error: verBridge.data?.error || "No pudimos verificar el código. Intentá nuevamente." },
+              verBridge.status || 400
+            );
           }
 
-          await sbUpsertUser(target);
-          if (wasFirstActivation) {
-            sbSendAdminRegistrationEmail(target, users, false).catch(() => {});
+          if (verBridge.data.session?.access_token) {
+            sbSaveJwtSession(verBridge.data.session);
+          }
+          const target = verBridge.data.user;
+          if (verBridge.data.wasFirstActivation) {
+            sbSendAdminRegistrationEmail(target, [], false).catch(() => {});
           }
 
           const token = `sb_tok__${target.id}__${Date.now()}`;
@@ -7373,39 +7345,42 @@
           return sbJsonResponse({
             ok: true,
             token,
-            user: sbSanitizeUser(users, target),
+            user: sbSanitizeUser([target], target),
             pendingApproval: false,
             data: target.trackerData || sbCreateEmptyTrackerData(target.name)
           });
         }
 
-        // 4c. POST /api/auth/resend-email-otp (Reenvío de código o inicio de recupero de contraseña)
+        // 4c. POST /api/auth/resend-email-otp (Reenvío de código o inicio de recupero de contraseña vía servidor)
         if (method === "POST" && path.endsWith("/api/auth/resend-email-otp")) {
           const email = (body.email || "").trim().toLowerCase();
           const purpose = body.purpose === "reset" ? "reset" : "verify";
           if (!email || !email.includes("@")) {
             return sbJsonResponse({ ok: false, error: "Ingresá tu dirección de correo electrónico válida." }, 400);
           }
-          const users = await sbFetchAllUsers();
-          const target = users.find(u => (u.email || "").trim().toLowerCase() === email);
-          if (!target) {
-            return sbJsonResponse({ ok: false, error: "No encontramos ninguna cuenta registrada con ese correo electrónico." }, 404);
-          }
-          if (target.status === "blocked") {
-            return sbJsonResponse({ ok: false, error: "Esta cuenta se encuentra pausada." }, 403);
-          }
           const otpCode = String(Math.floor(100000 + Math.random() * 900000));
-          target.otpCodeHash = sbHashPassword(otpCode);
-          target.otpExpiresAt = Date.now() + 15 * 60 * 1000;
-          await sbUpsertUser(target);
-          const sent = await sbSendOtpEmailToUser(email, target.name, otpCode, purpose, users);
+          const reqBridge = await sbCallAuthBridge({
+            action: "request_otp",
+            email,
+            otpCodeHash: sbHashPassword(otpCode),
+            otpExpiresAt: Date.now() + 15 * 60 * 1000
+          });
+          if (!reqBridge.ok || !reqBridge.data?.ok) {
+            return sbJsonResponse(
+              { ok: false, error: reqBridge.data?.error || "No encontramos ninguna cuenta registrada con ese correo electrónico." },
+              reqBridge.status || 404
+            );
+          }
+          const sysUsers = await sbFetchAllUsers().catch(() => []);
+          const targetName = reqBridge.data.name || email.split("@")[0];
+          const sent = await sbSendOtpEmailToUser(email, targetName, otpCode, purpose, sysUsers);
           if (!sent.ok) {
             return sbJsonResponse({ ok: false, error: "Error temporal enviando el correo. Intentá nuevamente en unos segundos." }, 500);
           }
-          return sbJsonResponse({ ok: true, email, name: target.name });
+          return sbJsonResponse({ ok: true, email, name: targetName });
         }
 
-        // 4d. POST /api/auth/google-login (Inicio o alta con controles inteligentes de cuenta inexistente o ya existente)
+        // 4d. POST /api/auth/google-login (Inicio o alta segura vía michufit-auth con JWT real)
         if (method === "POST" && path.endsWith("/api/auth/google-login")) {
           const accessToken = (body.accessToken || "").trim();
           const wizardProf = body.profile || null;
@@ -7418,7 +7393,7 @@
           if (!accessToken) {
             return sbJsonResponse({ ok: false, error: "No se recibió el token de Google." }, 400);
           }
-          // Usamos query param ?access_token= para evitar preflight CORS y ser 100% inmune incluso si un Service Worker anterior interceptara la petición
+
           const gRes = await _nativeFetch(`https://www.googleapis.com/oauth2/v3/userinfo?access_token=${encodeURIComponent(accessToken)}`);
           if (!gRes.ok) {
             return sbJsonResponse({ ok: false, error: "No se pudo verificar la sesión con Google. Intentá nuevamente." }, 401);
@@ -7429,145 +7404,110 @@
             return sbJsonResponse({ ok: false, error: "Google no devolvió un correo verificado." }, 400);
           }
 
-          // Consulta ultra-liviana por email exacto (~2 KB en vez de bajar toda la base en 4G)
-          let users = [];
-          if (inviteCode) {
-            users = await sbFetchAllUsers();
-          } else {
-            const qRes = await sbFetchWithTimeout(
-              `${SUPABASE_TABLE_URL}?or=(email.ilike.${encodeURIComponent(gEmail)},id.eq.u-owner)&select=*`,
-              { headers: { "apikey": SUPABASE_KEY, "Authorization": `Bearer ${SUPABASE_KEY}`, "Cache-Control": "no-store" } },
-              15000
+          const cleanWizName = (wizardName || (wizardProf && wizardProf.name) || "").trim();
+          const isValidHumanName = cleanWizName && !/^(campe[oó]n|usuario)$/i.test(cleanWizName) && !cleanWizName.includes("@");
+          const displayName = isValidHumanName
+            ? cleanWizName
+            : (gInfo.given_name || (gInfo.name && !gInfo.name.includes("@") ? gInfo.name : "") || gEmail.split("@")[0]);
+          const cleanSlug = gEmail.replace(/[^a-z0-9]/g, "_").replace(/_+/g, "_").replace(/^_|_$/g, "").slice(0, 48);
+          const newId = cleanSlug ? `u-${cleanSlug}` : ("u-" + Date.now());
+          const roleToAssign = ["nutritionist", "coach"].includes(reqRole) ? reqRole : "patient";
+          const now = new Date();
+          const createdStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")} ${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
+          const pInit = wizardProf || {};
+
+          const newUserDoc = {
+            id: newId,
+            username: gEmail,
+            email: gEmail,
+            name: displayName,
+            passwordHash: sbHashPassword("google_oauth_" + (gInfo.sub || Date.now())),
+            authProvider: "google",
+            googleSub: gInfo.sub || "",
+            role: roleToAssign,
+            status: "approved",
+            emailVerified: true,
+            inviteCode: (roleToAssign === "nutritionist" || roleToAssign === "coach")
+              ? `${roleToAssign === "coach" ? "COACH" : "NUTRI"}-${displayName.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6) || "PRO"}`
+              : "",
+            nutritionistId: null,
+            coachNote: "",
+            coachNoteUpdatedAt: "",
+            coachName: "",
+            createdAt: createdStr,
+            trackerData: sbCreateEmptyTrackerData(
+              displayName,
+              pInit.sex,
+              pInit.age,
+              pInit.weight,
+              pInit.goalWeight,
+              pInit.height,
+              pInit
+            )
+          };
+
+          const updatedProfile = (conflictResolution === "update_goals" && wizardProf && Object.keys(wizardProf).length > 0)
+            ? {
+              name: wizardName || displayName,
+              sex: wizardProf.sex || "male",
+              age: Number(wizardProf.age) || 30,
+              height: Number(wizardProf.height) || 172,
+              weight: Number(wizardProf.weight) || 78,
+              goalWeight: Number(wizardProf.goalWeight) || 72,
+              activity: Number(wizardProf.activity) || 1.375,
+              metabolicMode: wizardProf.metabolicMode || "standard",
+              deficitType: wizardProf.deficitType || "recommended",
+              customDeficit: Number(wizardProf.customDeficit) || 500,
+              macroPreset: wizardProf.macroPreset || "high_protein",
+              dietType: wizardProf.dietType || wizardProf.macroPreset || "high_protein",
+              waterGoal: Number(wizardProf.waterGoal) || 8,
+              waterHabit: wizardProf.waterHabit || "yes",
+              moodMode: wizardProf.moodMode || "sarcastic",
+              talkStyle: wizardProf.talkStyle || "direct",
+              MascotName: wizardProf.mascotName || "Michu",
+              mealsPerDay: Number(wizardProf.mealsPerDay) || 3,
+              eatingWindowStart: wizardProf.eatingStart || "10:00",
+              eatingWindowEnd: wizardProf.eatingEnd || "20:00",
+              allergies: Array.isArray(wizardProf.allergies) ? wizardProf.allergies : [],
+              healthConditions: Array.isArray(wizardProf.healthConditions) ? wizardProf.healthConditions : [],
+              extraGoals: Array.isArray(wizardProf.extraGoals) ? wizardProf.extraGoals : [],
+              weekendEatMore: wizardProf.weekendEatMore ?? null,
+              cravingsFreq: wizardProf.cravingsFreq ?? null,
+              weeklyRateKg: Number(wizardProf.weeklyRateKg) || 0.5,
+              aiWizardSummary: wizardProf.aiWizardSummary || ""
+            }
+            : null;
+
+          const gBridge = await sbCallAuthBridge({
+            action: "google_upsert",
+            accessToken,
+            intentMode,
+            conflictResolution,
+            inviteCode,
+            newUserDoc,
+            updatedProfile
+          });
+
+          if (!gBridge.ok || !gBridge.data?.ok) {
+            return sbJsonResponse(
+              { ok: false, error: gBridge.data?.error || "No pudimos completar el ingreso con Google. Intentá nuevamente." },
+              gBridge.status || 500
             );
-            users = qRes.ok ? sbMapRowsToUsers(await qRes.json()) : await sbFetchAllUsers();
           }
-          let target = users.find(u => (u.email || "").trim().toLowerCase() === gEmail);
-          if (target) {
-            if (target.status === "blocked") {
-              return sbJsonResponse({ ok: false, error: "Esta cuenta se encuentra pausada por el administrador." }, 403);
-            }
-            // Control #2: Si hizo todo el Wizard para darse de alta y ese Gmail YA tiene usuario, preguntar antes de tocar nada
-            if (intentMode === "register" && !conflictResolution) {
-              return sbJsonResponse({
-                ok: true,
-                requiresGoogleDecision: "already_exists",
-                googleEmail: gEmail,
-                existingName: target.name || gEmail,
-                accessToken
-              });
-            }
 
-            let changed = false;
-            if (target.status !== "approved") {
-              target.status = "approved";
-              changed = true;
-            }
-            if (!target.emailVerified) {
-              target.emailVerified = true;
-              changed = true;
-            }
-            if (gInfo.sub && target.googleSub !== gInfo.sub) {
-              target.googleSub = gInfo.sub;
-              changed = true;
-            }
-            // Solo si el usuario eligió expresamente «Actualizar las metas de mi cuenta con este plan nuevo» (conservando todo su historial)
-            if (conflictResolution === "update_goals" && wizardProf && Object.keys(wizardProf).length > 0) {
-              target.trackerData = target.trackerData || sbCreateEmptyTrackerData(target.name);
-              const existingProf = target.trackerData.profile || {};
-              const updName = wizardName || existingProf.name || target.name || gEmail.split("@")[0];
-              target.name = updName;
-              target.trackerData.profile = {
-                ...existingProf,
-                name: updName,
-                sex: wizardProf.sex || existingProf.sex || "male",
-                age: Number(wizardProf.age) || existingProf.age || 30,
-                height: Number(wizardProf.height) || existingProf.height || 172,
-                weight: Number(wizardProf.weight) || existingProf.weight || 78,
-                goalWeight: Number(wizardProf.goalWeight) || existingProf.goalWeight || 72,
-                activity: Number(wizardProf.activity) || existingProf.activity || 1.375,
-                metabolicMode: wizardProf.metabolicMode || existingProf.metabolicMode || "standard",
-                deficitType: wizardProf.deficitType || existingProf.deficitType || "recommended",
-                customDeficit: Number(wizardProf.customDeficit) || existingProf.customDeficit || 500,
-                macroPreset: wizardProf.macroPreset || existingProf.macroPreset || "high_protein",
-                dietType: wizardProf.dietType || wizardProf.macroPreset || existingProf.dietType || "high_protein",
-                waterGoal: Number(wizardProf.waterGoal) || existingProf.waterGoal || 8,
-                waterHabit: wizardProf.waterHabit || existingProf.waterHabit || "yes",
-                moodMode: wizardProf.moodMode || existingProf.moodMode || "sarcastic",
-                talkStyle: wizardProf.talkStyle || existingProf.talkStyle || "direct",
-                MascotName: wizardProf.mascotName || existingProf.MascotName || "Michu",
-                mealsPerDay: Number(wizardProf.mealsPerDay) || existingProf.mealsPerDay || 3,
-                eatingWindowStart: wizardProf.eatingStart || existingProf.eatingWindowStart || "10:00",
-                eatingWindowEnd: wizardProf.eatingEnd || existingProf.eatingWindowEnd || "20:00",
-                allergies: Array.isArray(wizardProf.allergies) ? wizardProf.allergies : (existingProf.allergies || []),
-                extraGoals: Array.isArray(wizardProf.extraGoals) ? wizardProf.extraGoals : (existingProf.extraGoals || []),
-                weekendEatMore: wizardProf.weekendEatMore ?? existingProf.weekendEatMore ?? null,
-                cravingsFreq: wizardProf.cravingsFreq ?? existingProf.cravingsFreq ?? null,
-                weeklyRateKg: Number(wizardProf.weeklyRateKg) || existingProf.weeklyRateKg || 0.5,
-                aiWizardSummary: wizardProf.aiWizardSummary || existingProf.aiWizardSummary || ""
-              };
-              changed = true;
-            }
-            if (changed) await sbUpsertUser(target);
-          } else {
-            // Control #1: Si entró por «Ya tengo una cuenta» y ese Gmail NO está registrado, NO crear cuenta genérica: preguntar primero
-            if (intentMode === "login" && conflictResolution !== "force_create") {
-              const gSuggestedName = gInfo.given_name || gInfo.name || gEmail.split("@")[0];
-              return sbJsonResponse({
-                ok: true,
-                requiresGoogleDecision: "not_registered",
-                googleEmail: gEmail,
-                googleName: gSuggestedName,
-                accessToken
-              });
-            }
+          if (gBridge.data.requiresGoogleDecision) {
+            return sbJsonResponse({
+              ...gBridge.data,
+              accessToken
+            });
+          }
 
-            const nutriUser = inviteCode
-              ? users.find(u => ["nutritionist", "coach", "superadmin"].includes(u.role) && u.status === "approved" && (u.inviteCode || "").toUpperCase() === inviteCode)
-              : null;
-            const cleanWizName = (wizardName || (wizardProf && wizardProf.name) || "").trim();
-            const isValidHumanName = cleanWizName && !/^(campe[oó]n|usuario)$/i.test(cleanWizName) && !cleanWizName.includes("@");
-            const displayName = isValidHumanName
-              ? cleanWizName
-              : (gInfo.given_name || (gInfo.name && !gInfo.name.includes("@") ? gInfo.name : "") || gEmail.split("@")[0]);
-            const cleanSlug = gEmail.replace(/[^a-z0-9]/g, "_").replace(/_+/g, "_").replace(/^_|_$/g, "").slice(0, 48);
-            const newId = cleanSlug ? `u-${cleanSlug}` : ("u-" + Date.now());
-            const roleToAssign = ["nutritionist", "coach"].includes(reqRole) ? reqRole : "patient";
-            const now = new Date();
-            const createdStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")} ${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
-            const pInit = wizardProf || {};
-
-            target = {
-              id: newId,
-              username: gEmail,
-              email: gEmail,
-              name: displayName,
-              passwordHash: sbHashPassword("google_oauth_" + (gInfo.sub || Date.now())),
-              authProvider: "google",
-              googleSub: gInfo.sub || "",
-              role: roleToAssign,
-              status: "approved",
-              emailVerified: true,
-              inviteCode: (roleToAssign === "nutritionist" || roleToAssign === "coach")
-                ? `${roleToAssign === "coach" ? "COACH" : "NUTRI"}-${displayName.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6) || "PRO"}`
-                : "",
-              nutritionistId: nutriUser ? nutriUser.id : null,
-              coachNote: "",
-              coachNoteUpdatedAt: "",
-              coachName: nutriUser ? nutriUser.name : "",
-              createdAt: createdStr,
-              trackerData: sbCreateEmptyTrackerData(
-                displayName,
-                pInit.sex,
-                pInit.age,
-                pInit.weight,
-                pInit.goalWeight,
-                pInit.height,
-                pInit
-              )
-            };
-            await sbUpsertUser(target);
-            users.push(target);
-            sbSendAdminRegistrationEmail(target, users, false).catch(() => {});
+          if (gBridge.data.session?.access_token) {
+            sbSaveJwtSession(gBridge.data.session);
+          }
+          const target = gBridge.data.user;
+          if (gBridge.data.isNewUser) {
+            sbSendAdminRegistrationEmail(target, [], false).catch(() => {});
           }
 
           const token = `sb_tok__${target.id}__${Date.now()}`;
@@ -7575,7 +7515,7 @@
           return sbJsonResponse({
             ok: true,
             token,
-            user: sbSanitizeUser(users, target),
+            user: sbSanitizeUser([target], target),
             pendingApproval: false,
             data: target.trackerData || sbCreateEmptyTrackerData(target.name)
           });
