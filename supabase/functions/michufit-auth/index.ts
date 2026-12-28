@@ -7,6 +7,7 @@
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") || "https://awnebrgpbxfrcammoiqe.supabase.co";
 const SUPABASE_SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
 const SUPABASE_ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY") || "sb_publishable_rKaJq-0qEzFW0c6WGBjttg_tRtwA1pO";
+const DEFAULT_GOOGLE_SCRIPT_WEBHOOK_URL = "https://script.google.com/macros/s/AKfycbySU2cPXGhKNmd2m6tjQeHzZDgpvxnhTTs1XD-zkA4R0BN6xtvz4pkDBjEsHtkQVT7b1w/exec";
 
 const ALLOWED_ORIGINS = [
   "https://michu-fit.github.io",
@@ -162,6 +163,46 @@ async function sbAdminFindCoachByInviteCode(inviteCode: string): Promise<any | n
   const rows = await res.json();
   if (!Array.isArray(rows)) return null;
   return rows.find((r: any) => String(r?.user_doc?.inviteCode || "").trim().toUpperCase() === clean) || null;
+}
+
+async function sbAdminNotifyNewRegistration(newUser: any) {
+  try {
+    const ownerRow = await sbAdminGetUserById("u-owner");
+    const ownerDoc = ownerRow?.user_doc || {};
+    const targetEmail = String(ownerDoc.adminNotifyEmail || "ali.gourmet.ar@gmail.com").trim() || "ali.gourmet.ar@gmail.com";
+    const webhookUrl = String(ownerDoc.adminWebhookUrl || DEFAULT_GOOGLE_SCRIPT_WEBHOOK_URL).trim();
+    if (!webhookUrl || !webhookUrl.startsWith("https://script.google.com/")) return;
+
+    const prof = newUser?.trackerData?.profile || {};
+    const roleLabel = newUser?.role === "nutritionist"
+      ? "Nutricionista"
+      : (newUser?.role === "coach" ? "Coach" : "Usuario final");
+    const gasPayload = {
+      to: targetEmail,
+      isTest: false,
+      nombre: newUser?.name || "Usuario",
+      emailUsuario: newUser?.email || newUser?.username || "-",
+      rol: roleLabel,
+      pesoMeta: `${prof.weight || 78} kg → Meta: ${prof.goalWeight || 72} kg`,
+      codigoNutri: newUser?.coachName || newUser?.inviteCode || "Sin código",
+      fechaHora: newUser?.createdAt || new Date().toLocaleString("es-AR", { timeZone: "America/Argentina/Buenos_Aires" }),
+      linkAdmin: "https://michu-fit.github.io/michufit/",
+    };
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 6000);
+    try {
+      await fetch(webhookUrl, {
+        method: "POST",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        signal: ctrl.signal,
+        body: JSON.stringify(gasPayload),
+      });
+    } finally {
+      clearTimeout(timer);
+    }
+  } catch (err) {
+    console.error("Admin registration notify error:", err);
+  }
 }
 
 async function ensureAuthUserAndSession(userRow: any): Promise<{ authUid: string; session: any }> {
@@ -544,6 +585,9 @@ Deno.serve(async (req: Request) => {
 
       const savedRow = await sbAdminUpsertUserDoc(updatedDoc);
       const { authUid, session } = await ensureAuthUserAndSession(savedRow);
+      if (wasFirstActivation) {
+        await sbAdminNotifyNewRegistration(updatedDoc);
+      }
       return jsonResp(
         {
           ok: true,
@@ -682,6 +726,7 @@ Deno.serve(async (req: Request) => {
       }
       const savedRow = await sbAdminUpsertUserDoc(newDoc);
       const { authUid, session } = await ensureAuthUserAndSession(savedRow);
+      await sbAdminNotifyNewRegistration(newDoc);
       return jsonResp({
         ok: true,
         isNewUser: true,

@@ -7336,9 +7336,7 @@
             sbSaveJwtSession(verBridge.data.session);
           }
           const target = verBridge.data.user;
-          if (verBridge.data.wasFirstActivation) {
-            sbSendAdminRegistrationEmail(target, [], false).catch(() => {});
-          }
+          // El mail de aviso al admin ya se dispara server-side desde michufit-auth
 
           const token = `sb_tok__${target.id}__${Date.now()}`;
           localStorage.setItem("michufit_auth_uid", target.id);
@@ -7506,9 +7504,7 @@
             sbSaveJwtSession(gBridge.data.session);
           }
           const target = gBridge.data.user;
-          if (gBridge.data.isNewUser) {
-            sbSendAdminRegistrationEmail(target, [], false).catch(() => {});
-          }
+          // El mail de aviso al admin ya se dispara server-side desde michufit-auth
 
           const token = `sb_tok__${target.id}__${Date.now()}`;
           localStorage.setItem("michufit_auth_uid", target.id);
